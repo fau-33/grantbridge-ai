@@ -37,6 +37,7 @@ import {
 
 import {
   ApiError,
+  deleteGrant,
   deleteProposal,
   getGrants,
   getHealth,
@@ -59,72 +60,90 @@ const INITIAL_SEED_GRANTS: Grant[] = [
   {
     id: 6,
     title: "Marine Protected Areas & Coastal Livelihoods Grant",
+    title_pt: "Fundo para Áreas Marinhas Protegidas e Meios de Vida Costeiros",
     organization: "Blue Action Fund",
     country: "Germany (Global Tropical Coasts)",
     funding_amount: "€200,000 – €1,500,000",
     deadline: "Periodic Thematic Calls",
     description:
       "Co-finances NGO-led marine and coastal conservation projects that strengthen marine protected areas, restore mangroves and coral reefs, and improve sustainable livelihoods for coastal fishing communities.",
+    summary_pt:
+      "Cofinancia projetos de conservação marinha e costeira liderados por ONGs que fortalecem áreas marinhas protegidas, restauram manguezais e recifes de coral e promovem geração de renda sustentável para comunidades pesqueiras.",
     source_url: "https://www.blueactionfund.org/",
     created_at: "2026-01-01T00:00:00Z",
   },
   {
     id: 5,
     title: "Action Fund for Threatened Tropical Forest & Bioeconomy Conservation",
+    title_pt: "Fundo de Ação para Conservação de Florestas Tropicais e Bioeconomia",
     organization: "Rainforest Trust",
     country: "United States (Tropical Regions / Amazon)",
     funding_amount: "US$ 25,000 – US$ 150,000",
     deadline: "Quarterly Review Cycles",
     description:
       "Partners with local conservation NGOs and Indigenous associations in the Amazon and Atlantic Forest to establish protected areas, halt deforestation, and foster sustainable agroforestry and standing-forest bioeconomy.",
+    summary_pt:
+      "Atua em parceria com ONGs de conservação locais e associações indígenas na Amazônia e Mata Atlântica para criar áreas protegidas, conter o desmatamento e fomentar sistemas agroflorestais e a bioeconomia de floresta em pé.",
     source_url: "https://www.rainforesttrust.org/",
     created_at: "2026-01-01T00:00:00Z",
   },
   {
     id: 4,
     title: "Rufford Small Grants for Nature Conservation",
+    title_pt: "Pequenos Apoios Rufford para Conservação da Natureza",
     organization: "The Rufford Foundation",
     country: "United Kingdom (Developing Countries)",
     funding_amount: "£6,000 – £15,000 (~US$ 19,000)",
     deadline: "Rolling (Year-round Applications)",
     description:
       "Small grants for early-stage and community-based nature conservation projects in developing countries, including Atlantic Forest and Amazon biodiversity monitoring, native species recovery, and environmental education.",
+    summary_pt:
+      "Subsídios para projetos comunitários e em estágio inicial de conservação da natureza em países em desenvolvimento, incluindo monitoramento da biodiversidade na Mata Atlântica e Amazônia, recuperação de espécies nativas e educação ambiental.",
     source_url: "https://www.rufford.org/",
     created_at: "2026-01-01T00:00:00Z",
   },
   {
     id: 3,
     title: "Frontline Communities & Indigenous Climate Leadership Fund",
+    title_pt: "Fundo para Comunidades na Linha de Frente e Liderança Climática Indígena",
     organization: "Climate Justice Resilience Fund",
     country: "United States (Global South Focus)",
     funding_amount: "US$ 50,000 – US$ 250,000",
     deadline: "Periodic Open Calls",
     description:
       "Supports women, youth, and Indigenous Peoples on the frontlines of the climate crisis to design and scale community-led climate resilience, agroecology, and adaptive livelihoods in vulnerable biomes.",
+    summary_pt:
+      "Apoia mulheres, jovens e povos indígenas na linha de frente da crise climática para estruturar e expandir projetos comunitários de resiliência climática, agroecologia e meios de subsistência adaptativos em biomas vulneráveis.",
     source_url: "https://www.cjrfund.org/",
     created_at: "2026-01-01T00:00:00Z",
   },
   {
     id: 2,
     title: "Community-Based Climate Adaptation & Circular Economy Programme",
+    title_pt: "Programa Comunitário de Adaptação Climática e Economia Circular",
     organization: "UNDP GEF Small Grants Programme",
     country: "United Nations (Brazil Country Programme)",
     funding_amount: "Up to US$ 50,000",
     deadline: "Rolling / Annual Calls",
     description:
       "Non-reimbursable financial and technical support directly to civil society organizations, waste-picker cooperatives, and rural associations in Brazil for biodiversity conservation, sustainable land management, and circular economy.",
+    summary_pt:
+      "Apoio financeiro não reembolsável e assistência técnica direta para organizações da sociedade civil, cooperativas de catadores e associações rurais no Brasil voltados à conservação da biodiversidade, manejo sustentável do solo e economia circular.",
     source_url: "https://sgp.undp.org/",
     created_at: "2026-01-01T00:00:00Z",
   },
   {
     id: 1,
     title: "Grassroots Environmental Justice & Coastal Resilience Grant",
+    title_pt: "Fundo de Justiça Ambiental Comunitária e Resiliência Costeira",
     organization: "Global Greengrants Fund",
     country: "United States (Global / Latin America)",
     funding_amount: "US$ 5,000 – US$ 25,000",
     deadline: "Rolling (Quarterly Advisory Cycles)",
     description:
       "Direct, flexible funding for grassroots community groups, artisanal fishers, and local NGOs in Latin America working on coastal ecosystem restoration, mangrove conservation, climate adaptation, and environmental justice.",
+    summary_pt:
+      "Financiamento direto e flexível para grupos comunitários de base, pescadores artesanais e ONGs locais na América Latina atuando na restauração de ecossistemas costeiros, conservação de manguezais, adaptação climática e justiça socioambiental.",
     source_url: "https://www.greengrants.org/",
     created_at: "2026-01-01T00:00:00Z",
   },
@@ -250,6 +269,13 @@ export function GrantBridgeDashboard() {
   const [grantsError, setGrantsError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<GrantCategoryFilter>("all");
+  const [grantsLang, setGrantsLang] = useState<"pt" | "en">("pt");
+  const [selectedGrantModal, setSelectedGrantModal] = useState<Grant | null>(
+    null,
+  );
+  const [grantModalLang, setGrantModalLang] = useState<"pt" | "en">("pt");
+  const [grantToDelete, setGrantToDelete] = useState<Grant | null>(null);
+  const [deletingGrantId, setDeletingGrantId] = useState<number | null>(null);
 
   // Cold-start detection (> 4 seconds)
   const [initialColdStart, setInitialColdStart] = useState(false);
@@ -376,9 +402,15 @@ export function GrantBridgeDashboard() {
     void fetchAllInitialData();
   }, [fetchAllInitialData]);
 
-  // Close Proposal Detail Modal or Delete Confirmation Modal on Escape
+  // Close Proposal Detail Modal, Grant Detail Modal, or Delete Confirmation Modals on Escape
   useEffect(() => {
-    if (!selectedModalProposal && !proposalToDelete) return;
+    if (
+      !selectedModalProposal &&
+      !proposalToDelete &&
+      !selectedGrantModal &&
+      !grantToDelete
+    )
+      return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         if (proposalToDelete) {
@@ -387,16 +419,33 @@ export function GrantBridgeDashboard() {
           }
           return;
         }
+        if (grantToDelete) {
+          if (deletingGrantId === null) {
+            setGrantToDelete(null);
+          }
+          return;
+        }
         if (typeof window !== "undefined" && "speechSynthesis" in window) {
           window.speechSynthesis.cancel();
         }
         setIsSpeaking(false);
+        if (selectedGrantModal) {
+          setSelectedGrantModal(null);
+          return;
+        }
         setSelectedModalProposal(null);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedModalProposal, proposalToDelete, deletingProposalId]);
+  }, [
+    selectedModalProposal,
+    proposalToDelete,
+    deletingProposalId,
+    selectedGrantModal,
+    grantToDelete,
+    deletingGrantId,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -484,10 +533,64 @@ export function GrantBridgeDashboard() {
       if (!matchesCategory(grant, activeFilter)) return false;
       if (!query) return true;
       const haystack =
-        `${grant.title} ${grant.organization} ${grant.country} ${grant.description} ${grant.funding_amount} ${grant.deadline}`.toLowerCase();
+        `${grant.title} ${grant.title_pt || ""} ${grant.organization} ${grant.country} ${grant.description} ${grant.summary_pt || ""} ${grant.funding_amount} ${grant.deadline}`.toLowerCase();
       return haystack.includes(query);
     });
   }, [grants, searchQuery, activeFilter]);
+
+  function getGrantDisplayTitle(grant: Grant, lang: "pt" | "en"): string {
+    if (lang === "pt" && grant.title_pt?.trim()) {
+      return grant.title_pt.trim();
+    }
+    return grant.title;
+  }
+
+  function getGrantDisplaySummary(grant: Grant, lang: "pt" | "en"): string {
+    if (lang === "pt" && grant.summary_pt?.trim()) {
+      return grant.summary_pt.trim();
+    }
+    return grant.description;
+  }
+
+  function handleOpenGrantModal(grant: Grant) {
+    setGrantModalLang(grantsLang);
+    setSelectedGrantModal(grant);
+    setSrAnnouncement(
+      `Modal de detalhes aberto para o edital ${getGrantDisplayTitle(grant, grantsLang)} da organização ${grant.organization}.`,
+    );
+  }
+
+  function requestDeleteGrant(grant: Grant) {
+    setGrantToDelete(grant);
+    setSrAnnouncement(
+      `Confirmação necessária: deseja excluir o edital ${getGrantDisplayTitle(grant, grantsLang)}?`,
+    );
+  }
+
+  async function confirmDeleteGrant() {
+    if (!grantToDelete) return;
+    const grantId = grantToDelete.id;
+
+    setDeletingGrantId(grantId);
+    try {
+      await deleteGrant(grantId);
+      setGrants((prev) => prev.filter((item) => item.id !== grantId));
+      if (selectedGrantModal?.id === grantId) {
+        setSelectedGrantModal(null);
+      }
+      setGrantToDelete(null);
+      setSrAnnouncement("Edital excluído do radar com sucesso.");
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.detail || err.message
+          : "Não foi possível excluir o edital.";
+      setGrantsError(msg);
+      setSrAnnouncement(`Erro ao excluir edital: ${msg}`);
+    } finally {
+      setDeletingGrantId(null);
+    }
+  }
 
   async function handleRunMatch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1582,19 +1685,55 @@ ${proposal.generated_proposal_en}`;
                 <span>Radar de Editais Internacionais</span>
               </h2>
               <p className="text-xs sm:text-sm text-[#8EA396] mt-0.5">
-                Oportunidades climáticas internacionais atualizadas em tempo
-                real.
+                Oportunidades climáticas internacionais traduzidas para o
+                português e atualizadas em tempo real.
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIngestModalOpen(true)}
-              className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold bg-[#0B1611] hover:bg-[#20BD80]/12 text-[#57DCA0] border border-[#1A2F24] hover:border-[#20BD80]/50 px-4 py-2 rounded-xl transition cursor-pointer shrink-0"
-            >
-              <PlusCircle className="w-4 h-4 shrink-0" />
-              <span>Adicionar Edital</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {/* Discrete Language Selector: Português (default) | Original (Inglês) */}
+              <div
+                role="tablist"
+                aria-label="Idioma dos Editais no Radar"
+                className="inline-flex items-center p-1 rounded-xl bg-[#0B1611] border border-[#1A2F24]"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={grantsLang === "pt"}
+                  onClick={() => setGrantsLang("pt")}
+                  className={`min-h-[32px] px-3 py-1 rounded-lg text-xs font-display font-semibold transition cursor-pointer whitespace-nowrap ${
+                    grantsLang === "pt"
+                      ? "bg-[#20BD80] text-[#050B08]"
+                      : "text-[#8EA396] hover:text-[#F3F7F4]"
+                  }`}
+                >
+                  Português
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={grantsLang === "en"}
+                  onClick={() => setGrantsLang("en")}
+                  className={`min-h-[32px] px-3 py-1 rounded-lg text-xs font-display font-semibold transition cursor-pointer whitespace-nowrap ${
+                    grantsLang === "en"
+                      ? "bg-[#20BD80] text-[#050B08]"
+                      : "text-[#8EA396] hover:text-[#F3F7F4]"
+                  }`}
+                >
+                  Original (Inglês)
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIngestModalOpen(true)}
+                className="flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 text-xs font-semibold bg-[#0B1611] hover:bg-[#20BD80]/12 text-[#57DCA0] border border-[#1A2F24] hover:border-[#20BD80]/50 px-4 py-2 rounded-xl transition cursor-pointer shrink-0"
+              >
+                <PlusCircle className="w-4 h-4 shrink-0" />
+                <span>Adicionar Edital</span>
+              </button>
+            </div>
           </div>
 
           {/* Search + Category Filter Chips */}
@@ -1680,6 +1819,13 @@ ${proposal.generated_proposal_en}`;
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredGrants.map((grant) => {
                 const isWinner = matchResult?.matched_grant.id === grant.id;
+                const displayTitle = getGrantDisplayTitle(grant, grantsLang);
+                const displaySummary = getGrantDisplaySummary(
+                  grant,
+                  grantsLang,
+                );
+                const isCustomGrant = grant.id > 6;
+
                 return (
                   <article
                     key={grant.id}
@@ -1706,15 +1852,15 @@ ${proposal.generated_proposal_en}`;
                       </div>
 
                       <h3 className="font-display text-base font-bold text-[#F3F7F4] leading-snug break-words">
-                        {grant.title}
+                        {displayTitle}
                       </h3>
 
                       <p className="text-[11px] text-[#8EA396] break-words">
                         {grant.country}
                       </p>
 
-                      <p className="text-xs sm:text-sm text-[#8EA396] leading-relaxed break-words">
-                        {grant.description}
+                      <p className="text-xs sm:text-sm text-[#8EA396] leading-relaxed line-clamp-3 break-words">
+                        {displaySummary}
                       </p>
                     </div>
 
@@ -1732,6 +1878,35 @@ ${proposal.generated_proposal_en}`;
                             {grant.deadline}
                           </span>
                         </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenGrantModal(grant)}
+                          className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#050B08] hover:bg-[#20BD80]/15 text-[#57DCA0] border border-[#1A2F24] hover:border-[#20BD80]/55 px-3 py-1.5 text-xs font-display font-semibold transition cursor-pointer whitespace-nowrap"
+                        >
+                          <Eye className="w-3.5 h-3.5 shrink-0" />
+                          <span>Ver Detalhes</span>
+                        </button>
+
+                        {isCustomGrant && (
+                          <button
+                            type="button"
+                            onClick={() => requestDeleteGrant(grant)}
+                            disabled={deletingGrantId === grant.id}
+                            title="Excluir edital adicionado"
+                            aria-label={`Excluir edital ${displayTitle}`}
+                            className="min-h-[36px] border border-red-500/25 bg-red-500/10 text-red-400 hover:bg-red-500/20 hover:border-red-500/40 rounded-lg px-2.5 py-1.5 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+                          >
+                            {deletingGrantId === grant.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-red-300 shrink-0" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>Excluir</span>
+                          </button>
+                        )}
                       </div>
 
                       <a
@@ -2409,6 +2584,350 @@ ${proposal.generated_proposal_en}`;
                     className="min-h-[38px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-display font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
                   >
                     {isDeleting ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        <span>Excluindo...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Sim, excluir</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+      {/* Grant Detail Modal (selectedGrantModal) */}
+      {selectedGrantModal &&
+        (() => {
+          const modalGrantTitle = getGrantDisplayTitle(
+            selectedGrantModal,
+            grantModalLang,
+          );
+          const modalGrantSummary = getGrantDisplaySummary(
+            selectedGrantModal,
+            grantModalLang,
+          );
+          const isCustomGrant = selectedGrantModal.id > 6;
+          const speechText = `${modalGrantTitle}. ${selectedGrantModal.organization}. ${modalGrantSummary}`;
+
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="grant-detail-modal-title"
+              onClick={() => {
+                if (
+                  typeof window !== "undefined" &&
+                  "speechSynthesis" in window
+                ) {
+                  window.speechSynthesis.cancel();
+                }
+                setIsSpeaking(false);
+                setSelectedGrantModal(null);
+              }}
+              className="fixed inset-0 z-50 bg-[#050B08]/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-3xl rounded-3xl bg-[#0B1611] border border-[#20BD80]/45 shadow-[0_24px_80px_-20px_rgba(0,0,0,0.9)] p-4 sm:p-6 lg:p-7 max-h-[92vh] flex flex-col justify-between gap-4 overflow-hidden"
+              >
+                {/* Modal Header */}
+                <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#1A2F24]">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-[#57DCA0]">
+                        {selectedGrantModal.organization}
+                      </span>
+                      <span className="font-mono text-[11px] font-semibold bg-[#E7BD71]/12 text-[#E7BD71] border border-[#E7BD71]/35 px-2.5 py-0.5 rounded-full">
+                        {selectedGrantModal.funding_amount}
+                      </span>
+                      <span className="font-mono text-[11px] text-[#8EA396]">
+                        Prazo: {selectedGrantModal.deadline}
+                      </span>
+                    </div>
+                    <h2
+                      id="grant-detail-modal-title"
+                      className="font-display text-lg sm:text-xl font-bold text-[#F3F7F4] leading-snug break-words"
+                    >
+                      {modalGrantTitle}
+                    </h2>
+                    <p className="text-xs text-[#8EA396]">
+                      Abrangência / País Doador:{" "}
+                      <strong className="text-[#F3F7F4]">
+                        {selectedGrantModal.country}
+                      </strong>
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        typeof window !== "undefined" &&
+                        "speechSynthesis" in window
+                      ) {
+                        window.speechSynthesis.cancel();
+                      }
+                      setIsSpeaking(false);
+                      setSelectedGrantModal(null);
+                    }}
+                    aria-label="Fechar modal de detalhes do edital"
+                    className="w-9 h-9 rounded-xl bg-[#050B08] border border-[#1A2F24] hover:border-[#20BD80]/50 text-[#8EA396] hover:text-[#F3F7F4] inline-flex items-center justify-center transition cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Modal Scrollable Content */}
+                <div className="gb-scroll overflow-y-auto space-y-4 pr-1">
+                  {/* Toolbar: Language Tabs + Ouvir Edital + Fonte A+ */}
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                    <div
+                      role="tablist"
+                      aria-label="Idioma dos Detalhes do Edital"
+                      className="inline-flex items-center p-1 rounded-xl bg-[#050B08] border border-[#1A2F24]"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={grantModalLang === "pt"}
+                        onClick={() => setGrantModalLang("pt")}
+                        className={`min-h-[34px] px-3.5 py-1.5 rounded-lg text-xs font-display font-semibold transition cursor-pointer ${
+                          grantModalLang === "pt"
+                            ? "bg-[#20BD80] text-[#050B08]"
+                            : "text-[#8EA396] hover:text-[#F3F7F4]"
+                        }`}
+                      >
+                        Português
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={grantModalLang === "en"}
+                        onClick={() => setGrantModalLang("en")}
+                        className={`min-h-[34px] px-3.5 py-1.5 rounded-lg text-xs font-display font-semibold transition cursor-pointer ${
+                          grantModalLang === "en"
+                            ? "bg-[#20BD80] text-[#050B08]"
+                            : "text-[#8EA396] hover:text-[#F3F7F4]"
+                        }`}
+                      >
+                        Original (Inglês)
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleToggleSpeech(speechText, grantModalLang)
+                        }
+                        aria-pressed={isSpeaking}
+                        className={`min-h-[36px] inline-flex items-center justify-center gap-1.5 text-xs font-display font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer border ${
+                          isSpeaking
+                            ? "bg-[#E7BD71] text-[#050B08] border-[#E7BD71]"
+                            : "bg-[#050B08] hover:bg-[#1A2F24]/60 text-[#57DCA0] border-[#1A2F24]"
+                        }`}
+                      >
+                        {isSpeaking ? (
+                          <>
+                            <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                            <span>Parar Áudio</span>
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>Ouvir Edital</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setLargeProposalFont((prev) => !prev)}
+                        aria-pressed={largeProposalFont}
+                        title="Alternar fonte ampliada para baixa visão"
+                        className={`min-h-[36px] inline-flex items-center justify-center text-xs font-mono px-2.5 py-1.5 rounded-lg transition cursor-pointer border ${
+                          largeProposalFont
+                            ? "bg-[#20BD80]/20 text-[#57DCA0] border-[#20BD80]/50 font-bold"
+                            : "bg-[#050B08] hover:bg-[#1A2F24]/60 text-[#8EA396] border-[#1A2F24]"
+                        }`}
+                      >
+                        <span>Fonte A+</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Summary / Eligibility Box */}
+                  <div className="rounded-2xl bg-[#050B08] border border-[#1A2F24] p-4 sm:p-5 space-y-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#57DCA0]">
+                      {grantModalLang === "pt"
+                        ? "Resumo do Edital e Critérios de Elegibilidade (Português)"
+                        : "Grant Summary & Eligibility Criteria (Original English)"}
+                    </div>
+                    <p
+                      className={`${
+                        largeProposalFont
+                          ? "text-sm sm:text-base leading-loose"
+                          : "text-xs sm:text-sm leading-relaxed"
+                      } text-[#F3F7F4]/95 break-words`}
+                    >
+                      {modalGrantSummary}
+                    </p>
+                  </div>
+
+                  {/* Metadata Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="rounded-2xl bg-[#050B08] border border-[#1A2F24] p-3.5">
+                      <div className="font-mono text-[10px] uppercase tracking-wider text-[#8EA396]">
+                        Faixa de Financiamento
+                      </div>
+                      <div className="font-display font-bold text-sm text-[#E7BD71] mt-1">
+                        {selectedGrantModal.funding_amount}
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl bg-[#050B08] border border-[#1A2F24] p-3.5">
+                      <div className="font-mono text-[10px] uppercase tracking-wider text-[#8EA396]">
+                        Prazo / Ciclo
+                      </div>
+                      <div className="font-display font-semibold text-sm text-[#F3F7F4] mt-1">
+                        {selectedGrantModal.deadline}
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl bg-[#050B08] border border-[#1A2F24] p-3.5">
+                      <div className="font-mono text-[10px] uppercase tracking-wider text-[#8EA396]">
+                        Origem / Escopo
+                      </div>
+                      <div className="font-display font-semibold text-sm text-[#57DCA0] mt-1">
+                        {selectedGrantModal.country}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Modal Footer Actions */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#1A2F24]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={safeExternalHref(selectedGrantModal.source_url)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#050B08] hover:bg-[#1A2F24]/70 text-[#57DCA0] border border-[#1A2F24] hover:border-[#20BD80]/50 text-xs font-display font-semibold transition"
+                    >
+                      <span>Acessar Portal Oficial</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+
+                    {isCustomGrant && (
+                      <button
+                        type="button"
+                        onClick={() => requestDeleteGrant(selectedGrantModal)}
+                        disabled={deletingGrantId === selectedGrantModal.id}
+                        className="min-h-[40px] border border-red-500/25 bg-red-500/10 text-red-400 hover:bg-red-500/20 hover:border-red-500/40 rounded-lg px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Excluir</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        typeof window !== "undefined" &&
+                        "speechSynthesis" in window
+                      ) {
+                        window.speechSynthesis.cancel();
+                      }
+                      setIsSpeaking(false);
+                      setSelectedGrantModal(null);
+                      window.setTimeout(() => {
+                        document
+                          .getElementById("diagnostico-organizacao")
+                          ?.scrollIntoView({
+                            behavior: "smooth",
+                            block: "start",
+                          });
+                      }, 80);
+                    }}
+                    className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#20BD80] hover:bg-[#29D18F] text-[#050B08] text-xs font-display font-bold transition cursor-pointer shadow-[0_8px_20px_-8px_rgba(32,189,128,0.65)]"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>Diagnosticar ONG para este Edital</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+      {/* Custom Grant Delete Confirmation Modal (grantToDelete) */}
+      {grantToDelete &&
+        (() => {
+          const deleteTitle = getGrantDisplayTitle(grantToDelete, grantsLang);
+          const isDeletingGrant = deletingGrantId === grantToDelete.id;
+
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-grant-confirm-modal-title"
+              onClick={() => {
+                if (!isDeletingGrant) {
+                  setGrantToDelete(null);
+                }
+              }}
+              className="fixed inset-0 z-[60] bg-[#050B08]/80 backdrop-blur-sm flex items-center justify-center p-4"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-2xl bg-[#0B1611] border border-[#1A2F24] shadow-[0_24px_64px_-16px_rgba(0,0,0,0.9)] p-5 sm:p-6 space-y-5"
+              >
+                <div className="flex items-start gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+
+                  <div className="space-y-1.5 min-w-0">
+                    <h2
+                      id="delete-grant-confirm-modal-title"
+                      className="font-display text-base sm:text-lg font-bold text-[#F3F7F4]"
+                    >
+                      Excluir edital do radar?
+                    </h2>
+                    <p className="text-xs text-[#8EA396] leading-relaxed break-words">
+                      Você está prestes a remover o edital{" "}
+                      <strong className="text-[#F3F7F4]">{deleteTitle}</strong>{" "}
+                      ({grantToDelete.organization}). Esta ação é permanente e
+                      não poderá ser desfeita.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#1A2F24]">
+                  <button
+                    type="button"
+                    onClick={() => setGrantToDelete(null)}
+                    disabled={isDeletingGrant}
+                    className="min-h-[38px] px-4 py-2 rounded-xl bg-[#050B08] hover:bg-[#1A2F24]/70 text-[#F3F7F4] border border-[#1A2F24] text-xs font-display font-semibold transition cursor-pointer disabled:opacity-50"
+                  >
+                    Cancelar
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void confirmDeleteGrant()}
+                    disabled={isDeletingGrant}
+                    className="min-h-[38px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-display font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                  >
+                    {isDeletingGrant ? (
                       <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                         <span>Excluindo...</span>

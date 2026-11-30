@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from config import settings
 from db import (
     check_db_health,
+    delete_grant,
     delete_proposal,
     init_db,
     insert_grant,
@@ -296,3 +297,25 @@ async def remove_proposal(request: Request, proposal_id: int) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Proposta não encontrada.")
 
     return {"deleted": True, "id": proposal_id}
+
+
+@app.delete("/api/grants/{grant_id}")
+async def remove_grant(request: Request, grant_id: int) -> dict[str, Any]:
+    """Delete a custom user-added grant (id > 6), protecting the 6 seed grants."""
+    enforce_rate_limit(request, bucket="delete-grant", max_requests=20, window_seconds=60)
+    if grant_id <= 6:
+        raise HTTPException(
+            status_code=400,
+            detail="Os 6 editais base do radar climático são protegidos e não podem ser excluídos.",
+        )
+
+    try:
+        deleted = delete_grant(grant_id)
+    except Exception as exc:
+        logger.exception("Failed to delete grant %s.", grant_id)
+        raise HTTPException(status_code=500, detail="Erro ao excluir edital do banco de dados.") from exc
+
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Edital não encontrado.")
+
+    return {"deleted": True, "id": grant_id}

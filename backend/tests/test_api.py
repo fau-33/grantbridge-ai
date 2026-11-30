@@ -122,3 +122,29 @@ def test_delete_proposal_not_found(client, monkeypatch):
     assert response.status_code == 404
     assert response.json() == {"detail": "Proposta não encontrada."}
 
+
+def test_delete_seed_grant_rejected_with_400(client):
+    response = client.delete("/api/grants/3")
+
+    assert response.status_code == 400
+    assert "protegidos" in response.json()["detail"]
+
+
+def test_delete_custom_grant_success(client, monkeypatch):
+    monkeypatch.setattr(main, "delete_grant", lambda gid: gid == 10)
+
+    response = client.delete("/api/grants/10")
+
+    assert response.status_code == 200
+    assert response.json() == {"deleted": True, "id": 10}
+
+
+def test_delete_custom_grant_not_found(client, monkeypatch):
+    monkeypatch.setattr(main, "delete_grant", lambda _gid: False)
+
+    response = client.delete("/api/grants/99")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Edital não encontrado."}
+
+

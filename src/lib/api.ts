@@ -1,6 +1,7 @@
 import { type ZodType } from "zod";
 
 import {
+  DeleteGrantResponseSchema,
   DeleteProposalResponseSchema,
   GrantsListResponseSchema,
   HealthResponseSchema,
@@ -9,6 +10,7 @@ import {
   MatchRequestSchema,
   MatchResponseSchema,
   ProposalsListResponseSchema,
+  type DeleteGrantResponse,
   type DeleteProposalResponse,
   type GrantsListResponse,
   type HealthResponse,
@@ -233,6 +235,18 @@ export async function deleteProposal(
   return requestJson(`/api/proposals/${Math.trunc(proposalId)}`, {
     method: "DELETE",
     schema: DeleteProposalResponseSchema,
+    timeoutMs: options?.timeoutMs,
+    signal: options?.signal,
+  });
+}
+
+export async function deleteGrant(
+  grantId: number,
+  options?: { timeoutMs?: number; signal?: AbortSignal },
+): Promise<DeleteGrantResponse> {
+  return requestJson(`/api/grants/${Math.trunc(grantId)}`, {
+    method: "DELETE",
+    schema: DeleteGrantResponseSchema,
     timeoutMs: options?.timeoutMs,
     signal: options?.signal,
   });

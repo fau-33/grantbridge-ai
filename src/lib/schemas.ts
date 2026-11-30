@@ -3,11 +3,13 @@ import { z } from "zod";
 export const GrantSchema = z.object({
   id: z.number().int(),
   title: z.string(),
+  title_pt: z.string().optional().default(""),
   organization: z.string(),
   country: z.string(),
   funding_amount: z.string(),
   deadline: z.string(),
   description: z.string(),
+  summary_pt: z.string().optional().default(""),
   source_url: z.string(),
   created_at: z.string(),
 });
@@ -110,6 +112,13 @@ export const DeleteProposalResponseSchema = z.object({
 });
 
 export type DeleteProposalResponse = z.infer<typeof DeleteProposalResponseSchema>;
+
+export const DeleteGrantResponseSchema = z.object({
+  deleted: z.boolean(),
+  id: z.number().int(),
+});
+
+export type DeleteGrantResponse = z.infer<typeof DeleteGrantResponseSchema>;
 
 export const HealthResponseSchema = z.object({
   status: z.string(),

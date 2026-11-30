@@ -78,16 +78,24 @@ def init_db() -> dict[str, Any]:
                     CREATE TABLE IF NOT EXISTS grants (
                         id SERIAL PRIMARY KEY,
                         title TEXT NOT NULL,
+                        title_pt TEXT NOT NULL DEFAULT '',
                         organization TEXT NOT NULL,
                         country TEXT NOT NULL,
                         funding_amount TEXT NOT NULL,
                         deadline TEXT NOT NULL,
                         description TEXT NOT NULL,
+                        summary_pt TEXT NOT NULL DEFAULT '',
                         source_url TEXT NOT NULL,
                         raw_markdown TEXT DEFAULT '',
                         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                     );
                     """
+                )
+                cur.execute(
+                    "ALTER TABLE grants ADD COLUMN IF NOT EXISTS title_pt TEXT NOT NULL DEFAULT '';"
+                )
+                cur.execute(
+                    "ALTER TABLE grants ADD COLUMN IF NOT EXISTS summary_pt TEXT NOT NULL DEFAULT '';"
                 )
                 cur.execute(
                     """
@@ -112,18 +120,20 @@ def init_db() -> dict[str, Any]:
                         cur.execute(
                             """
                             INSERT INTO grants (
-                                title, organization, country, funding_amount,
-                                deadline, description, source_url, raw_markdown
+                                title, title_pt, organization, country, funding_amount,
+                                deadline, description, summary_pt, source_url, raw_markdown
                             )
-                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
                             """,
                             (
                                 g["title"],
+                                g.get("title_pt", ""),
                                 g["organization"],
                                 g["country"],
                                 g["funding_amount"],
                                 g["deadline"],
                                 g["description"],
+                                g.get("summary_pt", ""),
                                 g["source_url"],
                                 g["raw_markdown"],
                             ),
@@ -134,15 +144,17 @@ def init_db() -> dict[str, Any]:
                         cur.execute(
                             """
                             UPDATE grants
-                            SET source_url = %s
-                            WHERE (title = %s OR organization = %s)
-                              AND source_url <> %s;
+                            SET source_url = %s,
+                                title_pt = CASE WHEN COALESCE(title_pt, '') = '' THEN %s ELSE title_pt END,
+                                summary_pt = CASE WHEN COALESCE(summary_pt, '') = '' THEN %s ELSE summary_pt END
+                            WHERE title = %s OR organization = %s;
                             """,
                             (
                                 g["source_url"],
+                                g.get("title_pt", ""),
+                                g.get("summary_pt", ""),
                                 g["title"],
                                 g["organization"],
-                                g["source_url"],
                             ),
                         )
             conn.commit()
@@ -157,17 +169,26 @@ def init_db() -> dict[str, Any]:
             CREATE TABLE IF NOT EXISTS grants (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL,
+                title_pt TEXT NOT NULL DEFAULT '',
                 organization TEXT NOT NULL,
                 country TEXT NOT NULL,
                 funding_amount TEXT NOT NULL,
                 deadline TEXT NOT NULL,
                 description TEXT NOT NULL,
+                summary_pt TEXT NOT NULL DEFAULT '',
                 source_url TEXT NOT NULL,
                 raw_markdown TEXT DEFAULT '',
                 created_at TEXT NOT NULL
             );
             """
         )
+        existing_cols = {
+            row[1] for row in cur.execute("PRAGMA table_info(grants);").fetchall()
+        }
+        if "title_pt" not in existing_cols:
+            cur.execute("ALTER TABLE grants ADD COLUMN title_pt TEXT NOT NULL DEFAULT '';")
+        if "summary_pt" not in existing_cols:
+            cur.execute("ALTER TABLE grants ADD COLUMN summary_pt TEXT NOT NULL DEFAULT '';")
         cur.execute(
             """
             CREATE TABLE IF NOT EXISTS proposals (
@@ -190,18 +211,20 @@ def init_db() -> dict[str, Any]:
                 cur.execute(
                     """
                     INSERT INTO grants (
-                        title, organization, country, funding_amount,
-                        deadline, description, source_url, raw_markdown, created_at
+                        title, title_pt, organization, country, funding_amount,
+                        deadline, description, summary_pt, source_url, raw_markdown, created_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                     """,
                     (
                         g["title"],
+                        g.get("title_pt", ""),
                         g["organization"],
                         g["country"],
                         g["funding_amount"],
                         g["deadline"],
                         g["description"],
+                        g.get("summary_pt", ""),
                         g["source_url"],
                         g["raw_markdown"],
                         now,
@@ -213,15 +236,17 @@ def init_db() -> dict[str, Any]:
                 cur.execute(
                     """
                     UPDATE grants
-                    SET source_url = ?
-                    WHERE (title = ? OR organization = ?)
-                      AND source_url <> ?;
+                    SET source_url = ?,
+                        title_pt = CASE WHEN COALESCE(title_pt, '') = '' THEN ? ELSE title_pt END,
+                        summary_pt = CASE WHEN COALESCE(summary_pt, '') = '' THEN ? ELSE summary_pt END
+                    WHERE title = ? OR organization = ?;
                     """,
                     (
                         g["source_url"],
+                        g.get("title_pt", ""),
+                        g.get("summary_pt", ""),
                         g["title"],
                         g["organization"],
-                        g["source_url"],
                     ),
                 )
     logger.warning(
@@ -262,8 +287,10 @@ def check_db_health() -> dict[str, Any]:
 
 def list_grants() -> list[dict[str, Any]]:
     query = """
-        SELECT id, title, organization, country, funding_amount,
-               deadline, description, source_url, created_at
+        SELECT id, title, COALESCE(title_pt, '') AS title_pt,
+               organization, country, funding_amount,
+               deadline, description, COALESCE(summary_pt, '') AS summary_pt,
+               source_url, created_at
         FROM grants
         ORDER BY created_at DESC, id DESC;
     """
@@ -286,20 +313,24 @@ def insert_grant(grant: dict[str, Any]) -> dict[str, Any]:
                 cur.execute(
                     """
                     INSERT INTO grants (
-                        title, organization, country, funding_amount,
-                        deadline, description, source_url, raw_markdown
+                        title, title_pt, organization, country, funding_amount,
+                        deadline, description, summary_pt, source_url, raw_markdown
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id, title, organization, country, funding_amount,
-                              deadline, description, source_url, created_at;
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id, title, COALESCE(title_pt, '') AS title_pt,
+                              organization, country, funding_amount,
+                              deadline, description, COALESCE(summary_pt, '') AS summary_pt,
+                              source_url, created_at;
                     """,
                     (
                         grant["title"],
+                        grant.get("title_pt", ""),
                         grant["organization"],
                         grant["country"],
                         grant["funding_amount"],
                         grant["deadline"],
                         grant["description"],
+                        grant.get("summary_pt", ""),
                         grant["source_url"],
                         grant.get("raw_markdown", ""),
                     ),
@@ -314,18 +345,20 @@ def insert_grant(grant: dict[str, Any]) -> dict[str, Any]:
         cur.execute(
             """
             INSERT INTO grants (
-                title, organization, country, funding_amount,
-                deadline, description, source_url, raw_markdown, created_at
+                title, title_pt, organization, country, funding_amount,
+                deadline, description, summary_pt, source_url, raw_markdown, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """,
             (
                 grant["title"],
+                grant.get("title_pt", ""),
                 grant["organization"],
                 grant["country"],
                 grant["funding_amount"],
                 grant["deadline"],
                 grant["description"],
+                grant.get("summary_pt", ""),
                 grant["source_url"],
                 grant.get("raw_markdown", ""),
                 now,
@@ -334,13 +367,38 @@ def insert_grant(grant: dict[str, Any]) -> dict[str, Any]:
         new_id = cur.lastrowid
         row = cur.execute(
             """
-            SELECT id, title, organization, country, funding_amount,
-                   deadline, description, source_url, created_at
+            SELECT id, title, COALESCE(title_pt, '') AS title_pt,
+                   organization, country, funding_amount,
+                   deadline, description, COALESCE(summary_pt, '') AS summary_pt,
+                   source_url, created_at
             FROM grants WHERE id = ?;
             """,
             (new_id,),
         ).fetchone()
     return _serialize_row(dict(row))
+
+
+def delete_grant(grant_id: int) -> bool:
+    """Delete a custom user-ingested grant by id (id > 6).
+
+    Returns True if a row was deleted, or False if the id was not found.
+    """
+    if _is_postgres_configured():
+        with _pg_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM grants WHERE id = %s RETURNING id;",
+                    (grant_id,),
+                )
+                deleted = cur.fetchone() is not None
+            conn.commit()
+        return deleted
+
+    with _sqlite_connection() as conn:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM grants WHERE id = ?;", (grant_id,))
+        deleted = cur.rowcount > 0
+    return deleted
 
 
 def insert_proposal(proposal: dict[str, Any]) -> dict[str, Any]:
