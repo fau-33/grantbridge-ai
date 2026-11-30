@@ -109,9 +109,9 @@ export function PrivacyPolicyModal({ open, onClose }: PrivacyPolicyModalProps) {
             </h3>
             <p>
               As análises de compatibilidade e minutas de propostas são
-              instrumentos de apoio técnico gerados por IA (Google Gemini 2.5
-              Flash). Informações não fornecidas pela organização são marcadas
-              com{" "}
+              instrumentos de apoio técnico gerados pela inteligência artificial
+              do GrantBridge AI. Informações não fornecidas pela organização são
+              marcadas com{" "}
               <code className="text-[#E7BD71]">
                 [A CONFIRMAR PELA ORGANIZAÇÃO]
               </code>{" "}

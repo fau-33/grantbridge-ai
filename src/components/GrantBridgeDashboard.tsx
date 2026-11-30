@@ -873,7 +873,7 @@ export function GrantBridgeDashboard() {
   function getVerificationBadge(verificationStatus?: string) {
     if (verificationStatus === "firecrawl_extracted") {
       return {
-        label: "Extraído via Firecrawl v2",
+        label: "Extração Automática de Edital",
         className: "text-[#E7BD71] bg-[#050B08] border border-[#1A2F24]",
       };
     }
@@ -1027,7 +1027,7 @@ export function GrantBridgeDashboard() {
       "Comparando elegibilidade jurídica, bioma e orçamento com editais verificados...",
       "Calculando pontuação auditável (5 critérios) e redigindo Concept Note de 14 seções...",
       ...(parsed.data.whatsapp_phone
-        ? [`Solicitando disparo autenticado na Nvoip v3 para ${parsed.data.whatsapp_phone}...`]
+        ? [`Solicitando envio de alerta por SMS / WhatsApp para ${parsed.data.whatsapp_phone}...`]
         : []),
     ]);
 
@@ -1393,10 +1393,10 @@ ${proposal.generated_proposal_en}`;
   function getAlertDisplay(status: string, detail?: string) {
     if (status === "sent") {
       return {
-        badge: "ENVIADO (NVOIP V3)",
+        badge: "ENVIADO",
         className:
           "bg-[#20BD80]/20 text-[#57DCA0] border border-[#20BD80]/40",
-        message: detail || "SMS enviado com sucesso pelo provedor Nvoip v3.",
+        message: detail || "Alerta enviado com sucesso por SMS / WhatsApp.",
       };
     }
     if (status === "skipped") {
@@ -1413,7 +1413,7 @@ ${proposal.generated_proposal_en}`;
         className: "bg-[#050B08] text-[#8EA396] border border-[#1A2F24]",
         message:
           detail ||
-          "Provedor Nvoip não configurado neste ambiente; nenhuma mensagem foi enviada.",
+          "Serviço de notificações não configurado neste ambiente; nenhuma mensagem foi enviada.",
       };
     }
     return {
@@ -1422,7 +1422,7 @@ ${proposal.generated_proposal_en}`;
         "bg-[#E7BD71]/15 text-[#E7BD71] border border-[#E7BD71]/35",
       message:
         detail ||
-        "Provedor Nvoip autenticado não concluiu o disparo (requer saldo/permissão ativa na conta Nvoip).",
+        "O serviço de telefonia não concluiu o disparo de SMS (requer saldo ou permissão ativa na conta de envio).",
     };
   }
 
@@ -1840,7 +1840,7 @@ ${proposal.generated_proposal_en}`;
                       <Smartphone className="w-4 h-4 text-[#E7BD71] shrink-0" />
                       <div>
                         <span className="text-xs font-medium text-[#F3F7F4] block">
-                          Notificação por SMS / WhatsApp (Nvoip v3)
+                          Notificação por SMS / WhatsApp
                         </span>
                         <span className="text-[11px] text-[#8EA396]">
                           Opcional • Protegido com mascaramento LGPD
@@ -1896,7 +1896,7 @@ ${proposal.generated_proposal_en}`;
                         />
                         <span>
                           Autorizo o uso deste número exclusivamente para envio
-                          do alerta desta análise via Nvoip v3, ciente do
+                          do alerta desta análise por SMS / WhatsApp, ciente do
                           mascaramento público e do direito de exclusão imediata
                           conforme a{" "}
                           <button
@@ -2053,7 +2053,7 @@ ${proposal.generated_proposal_en}`;
                       <div className="sm:col-span-5 rounded-2xl bg-[#050B08] border border-[#1A2F24] p-4 flex flex-col justify-between gap-2 min-w-0">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-mono text-[10px] uppercase tracking-wider text-[#E7BD71]">
-                            Status do Provedor SMS (Nvoip v3)
+                            Status da Notificação por SMS / WhatsApp
                           </span>
                           <span
                             className={`font-mono text-[10px] px-2 py-0.5 rounded-full ${alertDisplay.className}`}
@@ -2374,8 +2374,8 @@ ${proposal.generated_proposal_en}`;
                 <span>Radar de Editais Internacionais</span>
               </h2>
               <p className="text-xs sm:text-sm text-[#8EA396] mt-0.5">
-                Base curada verificada em fontes oficiais e mapeamento sob
-                demanda via Firecrawl v2, traduzidos para o português.
+                Base curada verificada em fontes oficiais e extração automática
+                de editais sob demanda, traduzidos para o português.
               </p>
             </div>
 

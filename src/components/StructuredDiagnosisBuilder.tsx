@@ -213,9 +213,9 @@ export function StructuredDiagnosisBuilder({
         <p className="text-[11px] text-[#8EA396] flex items-start gap-1.5 leading-snug">
           <Info className="w-3.5 h-3.5 text-[#E7BD71] shrink-0 mt-0.5" />
           <span>
-            {completenessPct >= 80
-              ? "Excelente nível de detalhamento! A IA terá dados reais suficientes para calcular a elegibilidade e redigir as 14 seções da proposta."
-              : "Dica: informe bioma, nº de beneficiários, orçamento estimado e experiência prévia para reduzir itens pendentes '[A CONFIRMAR]' na proposta."}
+            {completenessPct === 100
+              ? "Diagnóstico completo! Sua proposta técnica será gerada com todos os indicadores estruturados exigidos pelos fundos internacionais."
+              : "Complete informações como bioma, número de beneficiários, orçamento estimado e histórico da organização para gerar uma proposta mais precisa e aumentar suas chances de aprovação."}
           </span>
         </p>
       </div>
