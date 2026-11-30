@@ -10,9 +10,11 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
   FileDown,
   FileText,
   Globe2,
+  History,
   Loader2,
   MessageSquare,
   Plus,
@@ -32,6 +34,7 @@ import {
   ApiError,
   getGrants,
   getHealth,
+  getProposals,
   matchOrganization,
 } from "@/lib/api";
 import {
@@ -39,6 +42,7 @@ import {
   type Grant,
   type HealthResponse,
   type MatchResponse,
+  type ProposalSummary,
 } from "@/lib/schemas";
 import { BrandMark } from "./BrandMark";
 import { BrazilGlobeSvg } from "./BrazilGlobeSvg";
@@ -256,6 +260,10 @@ export function GrantBridgeDashboard() {
   const [proposalLang, setProposalLang] = useState<"en" | "pt">("en");
   const [copiedProposal, setCopiedProposal] = useState(false);
 
+  // Saved proposals history from GET /api/proposals
+  const [proposals, setProposals] = useState<ProposalSummary[]>([]);
+  const [proposalsLoading, setProposalsLoading] = useState(true);
+
   // Add Grant modal state
   const [ingestModalOpen, setIngestModalOpen] = useState(false);
 
@@ -264,6 +272,7 @@ export function GrantBridgeDashboard() {
   const fetchAllInitialData = useCallback(async () => {
     setHealthLoading(true);
     setGrantsLoading(true);
+    setProposalsLoading(true);
     setHealthError(null);
     setGrantsError(null);
     setInitialColdStart(false);
@@ -277,10 +286,8 @@ export function GrantBridgeDashboard() {
       setColdStartSeconds(Math.floor((Date.now() - startedAt) / 1000));
     }, 1000);
 
-    const [healthOutcome, grantsOutcome] = await Promise.allSettled([
-      getHealth(),
-      getGrants(),
-    ]);
+    const [healthOutcome, grantsOutcome, proposalsOutcome] =
+      await Promise.allSettled([getHealth(), getGrants(), getProposals(10)]);
 
     window.clearTimeout(slowTimer);
     window.clearInterval(tickInterval);
@@ -312,6 +319,20 @@ export function GrantBridgeDashboard() {
       );
     }
     setGrantsLoading(false);
+
+    if (proposalsOutcome.status === "fulfilled") {
+      setProposals(proposalsOutcome.value.proposals);
+    }
+    setProposalsLoading(false);
+  }, []);
+
+  const refreshProposalsOnly = useCallback(async () => {
+    try {
+      const data = await getProposals(10);
+      setProposals(data.proposals);
+    } catch {
+      // keep existing proposals list on transient error
+    }
   }, []);
 
   const refreshGrantsOnly = useCallback(async () => {
@@ -454,6 +475,7 @@ export function GrantBridgeDashboard() {
       const response = await matchOrganization(parsed.data);
       setMatchResult(response);
       setProposalLang("en");
+      void refreshProposalsOnly();
       setPipelineLogs((prev) => [
         ...prev,
         `Compatibilidade calculada (${response.match_score}%)! Sua proposta técnica em inglês está pronta.`,
@@ -475,6 +497,57 @@ export function GrantBridgeDashboard() {
       window.clearTimeout(slowTimer);
       setMatchLoading(false);
       setMatchSlowNotice(false);
+    }
+  }
+
+  function handleLoadSavedProposal(proposal: ProposalSummary) {
+    const matchedGrant =
+      grants.find((g) => g.id === proposal.grant_id) ||
+      grants.find((g) => g.title === proposal.grant_title) ||
+      grants[0] ||
+      INITIAL_SEED_GRANTS[0];
+
+    setMatchResult({
+      proposal_id: proposal.id,
+      match_score: proposal.match_score,
+      match_reasoning_pt: `Proposta recuperada do histórico para a organização ("${proposal.ong_profile.slice(0, 140)}${proposal.ong_profile.length > 140 ? "..." : ""}") com ${proposal.match_score}% de compatibilidade com ${proposal.grant_title || matchedGrant.title}.`,
+      ai_mode: "history",
+      matched_grant: {
+        ...matchedGrant,
+        title: proposal.grant_title || matchedGrant.title,
+        organization: proposal.grant_organization || matchedGrant.organization,
+      },
+      generated_proposal_en: proposal.generated_proposal_en,
+      generated_proposal_pt: "",
+      notification: {
+        status: proposal.notification_status,
+        phone: proposal.phone_notified || "",
+        detail: "Registro recuperado do histórico de propostas.",
+      },
+      created_at: proposal.created_at,
+    });
+    setProposalLang("en");
+    window.setTimeout(() => {
+      resultRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 80);
+  }
+
+  function formatProposalDate(isoDate: string): string {
+    try {
+      const date = new Date(isoDate);
+      if (Number.isNaN(date.getTime())) return isoDate;
+      return date.toLocaleString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return isoDate;
     }
   }
 
@@ -1393,6 +1466,123 @@ export function GrantBridgeDashboard() {
                         <span>Acessar Portal Oficial</span>
                         <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                       </a>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Compact Saved Proposals History Section (GET /api/proposals) */}
+        <section className="space-y-4 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-[#F3F7F4] flex items-center gap-2">
+                <History className="w-5 h-5 text-[#57DCA0] shrink-0" />
+                <span>Histórico de Propostas Geradas</span>
+              </h2>
+              <p className="text-xs text-[#8EA396] mt-0.5">
+                Propostas técnicas recém-geradas e salvas no banco de dados (com
+                proteção LGPD de telefone).
+              </p>
+            </div>
+            <span className="font-mono text-[11px] text-[#57DCA0] bg-[#0B1611] border border-[#1A2F24] px-2.5 py-1 rounded-full self-start sm:self-auto">
+              {proposals.length}{" "}
+              {proposals.length === 1 ? "proposta salva" : "propostas salvas"}
+            </span>
+          </div>
+
+          {proposalsLoading && proposals.length === 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {[1, 2, 3].map((item) => (
+                <div
+                  key={item}
+                  className="gb-card rounded-2xl p-4 animate-pulse space-y-2.5"
+                >
+                  <div className="flex justify-between gap-3">
+                    <div className="h-4 w-2/3 rounded bg-[#1A2F24]" />
+                    <div className="h-4 w-16 rounded-full bg-[#1A2F24]" />
+                  </div>
+                  <div className="h-3 w-full rounded bg-[#1A2F24]/70" />
+                  <div className="h-3 w-1/2 rounded bg-[#1A2F24]/50" />
+                </div>
+              ))}
+            </div>
+          ) : proposals.length === 0 ? (
+            <div className="gb-card rounded-2xl p-5 text-center space-y-1">
+              <p className="text-xs sm:text-sm text-[#F3F7F4] font-medium">
+                Nenhuma proposta registrada no histórico ainda.
+              </p>
+              <p className="text-xs text-[#8EA396]">
+                Gere um match no Passo 1 para salvar automaticamente sua
+                primeira Project Concept Note.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {proposals.map((proposal) => {
+                const isSelected = matchResult?.proposal_id === proposal.id;
+                const fallbackGrant = grants.find(
+                  (g) => g.id === proposal.grant_id,
+                );
+                const grantTitle =
+                  proposal.grant_title ||
+                  fallbackGrant?.title ||
+                  "Edital Climático Internacional";
+                const grantOrg =
+                  proposal.grant_organization ||
+                  fallbackGrant?.organization ||
+                  "Fundo Internacional";
+
+                return (
+                  <article
+                    key={proposal.id}
+                    className={`gb-card rounded-2xl p-4 flex flex-col justify-between gap-3.5 min-w-0 transition ${
+                      isSelected
+                        ? "border-[#57DCA0] ring-1 ring-[#20BD80]/40"
+                        : "hover:border-[#20BD80]/50"
+                    }`}
+                  >
+                    <div className="space-y-2 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-[#57DCA0] truncate">
+                          {grantOrg}
+                        </span>
+                        <span className="font-mono text-[10px] font-semibold bg-[#20BD80]/20 text-[#57DCA0] border border-[#20BD80]/40 px-2 py-0.5 rounded-full shrink-0">
+                          {proposal.match_score}% Match
+                        </span>
+                      </div>
+
+                      <h3 className="font-display text-sm font-bold text-[#F3F7F4] leading-snug line-clamp-2 break-words">
+                        {grantTitle}
+                      </h3>
+
+                      <p className="text-xs text-[#8EA396] leading-relaxed line-clamp-2 break-words">
+                        {proposal.ong_profile}
+                      </p>
+                    </div>
+
+                    <div className="pt-2.5 border-t border-[#1A2F24] space-y-2.5 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[#8EA396] font-mono">
+                        <span>{formatProposalDate(proposal.created_at)}</span>
+                        {proposal.phone_notified ? (
+                          <span className="text-[#E7BD71]">
+                            Tel: {proposal.phone_notified}
+                          </span>
+                        ) : (
+                          <span>Sem alerta SMS</span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleLoadSavedProposal(proposal)}
+                        className="w-full min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#050B08] hover:bg-[#20BD80]/15 text-[#57DCA0] border border-[#1A2F24] hover:border-[#20BD80]/55 px-3 py-1.5 text-xs font-display font-semibold transition cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5 shrink-0" />
+                        <span>Visualizar Proposta</span>
+                      </button>
                     </div>
                   </article>
                 );
