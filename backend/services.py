@@ -157,22 +157,95 @@ async def scrape_with_firecrawl(url: str) -> str:
 def _get_gemini_client() -> genai.Client:
     if not settings.gemini_api_key:
         raise ServiceError("GEMINI_API_KEY não configurada no servidor.", status_code=503)
-    return genai.Client(api_key=settings.gemini_api_key)
+    return genai.Client(
+        api_key=settings.gemini_api_key,
+        http_options=types.HttpOptions(api_version="v1beta"),
+    )
 
 
 def _safe_parse_json(raw_text: str) -> dict[str, Any]:
-    """Parse JSON defensively even if the model wraps it in markdown fences."""
-    cleaned = raw_text.strip()
+    """Parse JSON defensively even if the model wraps it in markdown fences or extra prose."""
+    cleaned = (raw_text or "").strip()
     if cleaned.startswith("```"):
-        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
         cleaned = re.sub(r"\s*```$", "", cleaned)
-    return json.loads(cleaned)
+    try:
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, dict):
+            return parsed
+    except json.JSONDecodeError:
+        pass
+
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        candidate = cleaned[start : end + 1]
+        parsed = json.loads(candidate)
+        if isinstance(parsed, dict):
+            return parsed
+
+    raise ValueError("Resposta do Gemini não contém um objeto JSON válido.")
+
+
+def _generate_gemini_json(
+    prompt: str,
+    temperature: float = 0.3,
+    max_output_tokens: int = 8192,
+) -> tuple[dict[str, Any], str]:
+    """Call Gemini with automatic model fallback and robust JSON parsing."""
+    client = _get_gemini_client()
+    primary_model = settings.gemini_model or "gemini-2.5-flash"
+    candidate_models = [primary_model]
+    for fallback_model in (
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-flash-latest",
+        "gemini-2.0-flash",
+    ):
+        if fallback_model not in candidate_models:
+            candidate_models.append(fallback_model)
+
+    last_exc: Exception | None = None
+    for model_name in candidate_models:
+        for use_json_mime in (True, False):
+            try:
+                cfg_kwargs: dict[str, Any] = {
+                    "temperature": temperature,
+                    "max_output_tokens": max_output_tokens,
+                    "thinking_config": types.ThinkingConfig(thinking_budget=0),
+                }
+                if use_json_mime:
+                    cfg_kwargs["response_mime_type"] = "application/json"
+
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(**cfg_kwargs),
+                )
+                parsed = _safe_parse_json(response.text or "")
+                return parsed, model_name
+            except Exception as exc:
+                last_exc = exc
+                err_msg = str(exc)
+                logger.warning(
+                    "Gemini call attempt failed (model=%s, json_mime=%s, exc=%s): %s",
+                    model_name,
+                    use_json_mime,
+                    type(exc).__name__,
+                    err_msg,
+                )
+                # Only retry the same model without response_mime_type if JSON mode itself was rejected
+                if use_json_mime and "JSON mode is not enabled" in err_msg:
+                    continue
+                break
+
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError("Nenhum modelo Gemini disponível para processar a requisição.")
 
 
 def extract_grant_from_markdown(markdown: str, source_url: str) -> dict[str, Any]:
     """Use Gemini 2.5 Flash to structure raw Firecrawl Markdown into grant fields."""
-    client = _get_gemini_client()
-
     # Cap markdown length to bound token consumption
     truncated_md = markdown[:24000]
 
@@ -196,17 +269,13 @@ Source URL: {source_url}
 """
 
     try:
-        response = client.models.generate_content(
-            model=settings.gemini_model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.2,
-            ),
+        parsed, _used_model = _generate_gemini_json(
+            prompt=prompt,
+            temperature=0.2,
+            max_output_tokens=2048,
         )
-        parsed = _safe_parse_json(response.text or "{}")
     except Exception as exc:
-        logger.exception("Gemini extraction failed.")
+        logger.exception("Gemini extraction failed (%s: %s).", type(exc).__name__, exc)
         raise ServiceError("Falha ao estruturar os dados do edital via Gemini AI.", status_code=502) from exc
 
     return {
@@ -294,8 +363,6 @@ def match_and_draft_proposal(ong_profile: str, grants: list[dict[str, Any]]) -> 
         logger.warning("GEMINI_API_KEY not configured; using deterministic fallback matcher.")
         return _heuristic_fallback_match(ong_profile, grants)
 
-    client = _get_gemini_client()
-
     grants_catalog = [
         {
             "id": g["id"],
@@ -341,23 +408,23 @@ Return ONLY valid JSON with keys:
 """
 
     try:
-        response = client.models.generate_content(
-            model=settings.gemini_model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.35,
-            ),
+        parsed, used_model = _generate_gemini_json(
+            prompt=prompt,
+            temperature=0.35,
+            max_output_tokens=8192,
         )
-        parsed = _safe_parse_json(response.text or "{}")
     except Exception as exc:
-        logger.exception("Gemini matching failed.")
+        logger.exception("Gemini matching failed (%s: %s).", type(exc).__name__, exc)
         raise ServiceError("Falha ao executar o motor de match e redação via Gemini AI.", status_code=502) from exc
 
     valid_ids = {g["id"] for g in grants}
     selected_id = parsed.get("grant_id")
     if not isinstance(selected_id, int) or selected_id not in valid_ids:
-        selected_id = grants[0]["id"]
+        try:
+            coerced_id = int(selected_id)  # type: ignore[arg-type]
+            selected_id = coerced_id if coerced_id in valid_ids else grants[0]["id"]
+        except (TypeError, ValueError):
+            selected_id = grants[0]["id"]
 
     raw_score = parsed.get("match_score", 85)
     try:
@@ -377,7 +444,7 @@ Return ONLY valid JSON with keys:
             or "Alta compatibilidade identificada com o edital selecionado."
         ).strip(),
         "generated_proposal_en": proposal_en,
-        "ai_mode": settings.gemini_model,
+        "ai_mode": used_model,
     }
 
 
