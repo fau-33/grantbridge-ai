@@ -342,6 +342,35 @@ The initiative directly reflects the mandate of **{best_grant['title']}** ({best
 - **SDG 17 (Partnerships for the Goals):** Bridges global climate finance with Brazilian grassroots action.
 """
 
+    proposal_pt = f"""# NOTA CONCEITUAL DO PROJETO (REVISÃO COMUNITÁRIA)
+**Fundo Alvo:** {best_grant['title']} ({best_grant['organization']})
+**Faixa de Financiamento Estimada:** {best_grant['funding_amount']}
+**País / Região:** Brasil
+
+## 1. Resumo Executivo
+Esta Nota Conceitual apresenta uma iniciativa ambiental comunitária brasileira alinhada às prioridades estratégicas de {best_grant['organization']}. Com base no perfil da organização local ("{ong_profile[:240]}"), o projeto entrega resiliência climática mensurável, restauração ecológica e geração de renda verde inclusiva para comunidades na linha de frente no Brasil.
+
+## 2. Impacto Ambiental Local no Brasil
+- Proteção e restauração direta de ecossistemas lideradas por moradores locais e guardiões comunitários.
+- Monitoramento ambiental participativo para acompanhar a recuperação da biodiversidade, co-benefícios de carbono e redução da vulnerabilidade climática.
+- Fortalecimento de cadeias produtivas verdes locais, garantindo resiliência econômica junto aos resultados de conservação.
+
+## 3. Alinhamento com os Objetivos do Fundo Doador
+A iniciativa reflete diretamente o mandato do edital **{best_grant['title']}** ({best_grant['organization']}): {best_grant['description']} Ao direcionar recursos diretamente aos implementadores locais, o projeto maximiza o custo-benefício, o protagonismo comunitário e a sustentabilidade de longo prazo.
+
+## 4. Detalhamento Orçamentário (Plano Ilustrativo de 12 Meses)
+- **Restauração em Campo, Equipamentos e Infraestrutura Verde (45%):** Materiais diretos, mudas nativas/equipamentos de triagem e ferramentas de campo.
+- **Capacitação Comunitária e Bolsas Locais (30%):** Oficinas de formação, assistência técnica e coordenação de lideranças comunitárias.
+- **Monitoramento Participativo e Relatórios de Impacto (15%):** Diagnóstico de base, acompanhamento geoespacial/biodiversidade e prestação de contas ao doador.
+- **Administração e Conformidade de Transparência (10%):** Gestão financeira, auditoria e salvaguardas socioambientais.
+
+## 5. Alinhamento com os Objetivos de Desenvolvimento Sustentável da ONU (ODS / UN SDGs)
+- **ODS 13 (Ação Contra a Mudança Global do Clima):** Fortalece a capacidade local de adaptação e mitigação climática.
+- **ODS 14 / ODS 15 (Vida na Água / Vida Terrestre):** Protege e restaura ecossistemas brasileiros críticos.
+- **ODS 1 e ODS 8 (Erradicação da Pobreza / Trabalho Decente):** Gera meios de subsistência verdes dignos e sustentáveis.
+- **ODS 17 (Parcerias e Meios de Implementação):** Conecta o financiamento climático global à ação comunitária de base no Brasil.
+"""
+
     return {
         "grant_id": best_grant["id"],
         "match_score": best_score,
@@ -350,6 +379,7 @@ The initiative directly reflects the mandate of **{best_grant['title']}** ({best
             f"{best_grant['title']} ({best_grant['organization']})."
         ),
         "generated_proposal_en": proposal_en.strip(),
+        "generated_proposal_pt": proposal_pt.strip(),
         "ai_mode": "fallback_local",
     }
 
@@ -391,12 +421,14 @@ Tasks:
    - **Alignment with Donor Goals**
    - **Budget Breakdown** (realistic line items aligned with the grant's funding range)
    - **UN SDGs** (specific UN Sustainable Development Goals and targets)
+5. Draft `generated_proposal_pt`: a faithful, natural Portuguese translation of the exact same **Project Concept Note** (Markdown formatted) so the Brazilian community leader can review every section before submitting to the international donor (preserving currency amounts in USD/EUR/GBP and UN SDG numbers).
 
 Return ONLY valid JSON with keys:
 - "grant_id" (integer)
 - "match_score" (integer 0..100)
 - "match_reasoning_pt" (string)
 - "generated_proposal_en" (string)
+- "generated_proposal_pt" (string)
 
 --- BRAZILIAN ORGANIZATION PROFILE ---
 {ong_profile[:4000]}
@@ -436,6 +468,8 @@ Return ONLY valid JSON with keys:
     if not proposal_en:
         raise ServiceError("Gemini não retornou o texto da proposta em inglês.", status_code=502)
 
+    proposal_pt = str(parsed.get("generated_proposal_pt") or "").strip()
+
     return {
         "grant_id": selected_id,
         "match_score": score,
@@ -444,6 +478,7 @@ Return ONLY valid JSON with keys:
             or "Alta compatibilidade identificada com o edital selecionado."
         ).strip(),
         "generated_proposal_en": proposal_en,
+        "generated_proposal_pt": proposal_pt,
         "ai_mode": used_model,
     }
 

@@ -75,6 +75,7 @@ export const MatchResponseSchema = z.object({
   ai_mode: z.string(),
   matched_grant: GrantSchema,
   generated_proposal_en: z.string(),
+  generated_proposal_pt: z.string().optional().default(""),
   notification: NotificationSchema,
   created_at: z.string(),
 });

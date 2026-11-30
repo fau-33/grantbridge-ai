@@ -260,6 +260,7 @@ async def match_organization(request: Request, payload: MatchRequest) -> dict[st
         "ai_mode": match_result["ai_mode"],
         "matched_grant": selected_grant,
         "generated_proposal_en": match_result["generated_proposal_en"],
+        "generated_proposal_pt": str(match_result.get("generated_proposal_pt") or ""),
         "notification": notification,
         "created_at": saved_proposal["created_at"],
     }

@@ -253,6 +253,7 @@ export function GrantBridgeDashboard() {
   const [matchError, setMatchError] = useState<string | null>(null);
   const [pipelineLogs, setPipelineLogs] = useState<string[]>([]);
   const [matchResult, setMatchResult] = useState<MatchResponse | null>(null);
+  const [proposalLang, setProposalLang] = useState<"en" | "pt">("en");
   const [copiedProposal, setCopiedProposal] = useState(false);
 
   // Add Grant modal state
@@ -452,6 +453,7 @@ export function GrantBridgeDashboard() {
     try {
       const response = await matchOrganization(parsed.data);
       setMatchResult(response);
+      setProposalLang("en");
       setPipelineLogs((prev) => [
         ...prev,
         `Compatibilidade calculada (${response.match_score}%)! Sua proposta técnica em inglês está pronta.`,
@@ -476,10 +478,22 @@ export function GrantBridgeDashboard() {
     }
   }
 
+  function getActiveProposalText(): string {
+    if (!matchResult) return "";
+    if (proposalLang === "pt") {
+      return (
+        matchResult.generated_proposal_pt?.trim() ||
+        matchResult.generated_proposal_en
+      );
+    }
+    return matchResult.generated_proposal_en;
+  }
+
   async function handleCopyProposal() {
-    if (!matchResult?.generated_proposal_en) return;
+    const activeText = getActiveProposalText();
+    if (!activeText) return;
     try {
-      await navigator.clipboard.writeText(matchResult.generated_proposal_en);
+      await navigator.clipboard.writeText(activeText);
       setCopiedProposal(true);
       window.setTimeout(() => setCopiedProposal(false), 2000);
     } catch {
@@ -490,20 +504,22 @@ export function GrantBridgeDashboard() {
   }
 
   function handleDownloadProposal(extension: "md" | "txt") {
-    if (!matchResult?.generated_proposal_en) return;
+    const activeText = getActiveProposalText();
+    if (!activeText || !matchResult) return;
     const slug = matchResult.matched_grant.title
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/(^-|-$)/g, "");
+    const langSuffix = proposalLang === "pt" ? "PT-BR" : "EN";
     const mime =
       extension === "md"
         ? "text/markdown;charset=utf-8"
         : "text/plain;charset=utf-8";
-    const blob = new Blob([matchResult.generated_proposal_en], { type: mime });
+    const blob = new Blob([activeText], { type: mime });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `GrantBridge-Concept-Note-${slug || "proposal"}.${extension}`;
+    link.download = `GrantBridge-Concept-Note-${langSuffix}-${slug || "proposal"}.${extension}`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -1059,13 +1075,13 @@ export function GrantBridgeDashboard() {
                       </div>
                     </div>
 
-                    {/* English Concept Note Viewer + Copy / .MD / .TXT Actions */}
+                    {/* Concept Note Viewer (EN / PT Tabs) + Copy / .MD / .TXT Actions */}
                     <div className="mt-5 min-w-0">
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 mb-3">
                         <div className="flex items-center gap-2 min-w-0">
                           <FileText className="w-4 h-4 text-[#57DCA0] shrink-0" />
                           <h3 className="font-display font-semibold text-sm text-[#F3F7F4] break-words">
-                            Proposta Técnica em Inglês (Project Concept Note)
+                            Proposta Técnica (Project Concept Note)
                           </h3>
                         </div>
 
@@ -1108,8 +1124,47 @@ export function GrantBridgeDashboard() {
                         </div>
                       </div>
 
+                      {/* Language Selector Tabs */}
+                      <div
+                        role="tablist"
+                        aria-label="Idioma da Proposta Técnica"
+                        className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-1.5 mb-3 rounded-2xl bg-[#050B08] border border-[#1A2F24]"
+                      >
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={proposalLang === "en"}
+                          onClick={() => setProposalLang("en")}
+                          className={`min-h-[38px] px-3 py-2 rounded-xl text-xs font-display font-semibold transition cursor-pointer flex items-center justify-center gap-2 ${
+                            proposalLang === "en"
+                              ? "bg-[#20BD80] text-[#050B08] shadow-[0_4px_14px_-4px_rgba(32,189,128,0.55)]"
+                              : "text-[#8EA396] hover:text-[#F3F7F4] hover:bg-[#0B1611]"
+                          }`}
+                        >
+                          <span>Inglês (Para Envio ao Fundo)</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={proposalLang === "pt"}
+                          onClick={() => setProposalLang("pt")}
+                          className={`min-h-[38px] px-3 py-2 rounded-xl text-xs font-display font-semibold transition cursor-pointer flex items-center justify-center gap-2 ${
+                            proposalLang === "pt"
+                              ? "bg-[#20BD80] text-[#050B08] shadow-[0_4px_14px_-4px_rgba(32,189,128,0.55)]"
+                              : "text-[#8EA396] hover:text-[#F3F7F4] hover:bg-[#0B1611]"
+                          }`}
+                        >
+                          <span>Português (Revisão Comunitária)</span>
+                        </button>
+                      </div>
+
                       <pre className="gb-scroll w-full max-w-full max-h-[430px] overflow-y-auto overflow-x-hidden rounded-2xl bg-[#050B08] border border-[#1A2F24] p-4 sm:p-5 text-xs sm:text-[13px] text-[#F3F7F4]/95 whitespace-pre-wrap break-words font-mono leading-relaxed">
-                        {matchResult.generated_proposal_en}
+                        {proposalLang === "pt"
+                          ? matchResult.generated_proposal_pt?.trim() ||
+                            "Tradução para revisão comunitária indisponível para esta proposta. Exibindo versão original em inglês:\n\n" +
+                              matchResult.generated_proposal_en
+                          : matchResult.generated_proposal_en}
                       </pre>
                     </div>
                   </div>
