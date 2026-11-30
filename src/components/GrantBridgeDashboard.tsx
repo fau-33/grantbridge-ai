@@ -23,6 +23,7 @@ import {
   Recycle,
   RefreshCw,
   Search,
+  ShieldCheck,
   Smartphone,
   Sparkles,
   Trash2,
@@ -272,6 +273,8 @@ export function GrantBridgeDashboard() {
     useState<ProposalSummary | null>(null);
   const [modalLang, setModalLang] = useState<"en" | "pt">("en");
   const [copiedModalProposal, setCopiedModalProposal] = useState(false);
+  const [proposalToDelete, setProposalToDelete] =
+    useState<ProposalSummary | null>(null);
   const [deletingProposalId, setDeletingProposalId] = useState<number | null>(
     null,
   );
@@ -373,11 +376,17 @@ export function GrantBridgeDashboard() {
     void fetchAllInitialData();
   }, [fetchAllInitialData]);
 
-  // Close Proposal Detail Modal on Escape & stop speech synthesis when unmounting
+  // Close Proposal Detail Modal or Delete Confirmation Modal on Escape
   useEffect(() => {
-    if (!selectedModalProposal) return;
+    if (!selectedModalProposal && !proposalToDelete) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        if (proposalToDelete) {
+          if (deletingProposalId === null) {
+            setProposalToDelete(null);
+          }
+          return;
+        }
         if (typeof window !== "undefined" && "speechSynthesis" in window) {
           window.speechSynthesis.cancel();
         }
@@ -387,7 +396,7 @@ export function GrantBridgeDashboard() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedModalProposal]);
+  }, [selectedModalProposal, proposalToDelete, deletingProposalId]);
 
   useEffect(() => {
     return () => {
@@ -661,13 +670,16 @@ ${proposal.generated_proposal_en}`;
     URL.revokeObjectURL(url);
   }
 
-  async function handleDeleteProposal(proposalId: number) {
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm("Deseja excluir esta proposta do histórico?")
-    ) {
-      return;
-    }
+  function requestDeleteProposal(proposal: ProposalSummary) {
+    setProposalToDelete(proposal);
+    setSrAnnouncement(
+      `Confirmação necessária: deseja excluir a proposta do edital ${proposal.grant_title || "selecionado"}?`,
+    );
+  }
+
+  async function confirmDeleteProposal() {
+    if (!proposalToDelete) return;
+    const proposalId = proposalToDelete.id;
 
     setDeletingProposalId(proposalId);
     try {
@@ -679,6 +691,7 @@ ${proposal.generated_proposal_en}`;
       if (matchResult?.proposal_id === proposalId) {
         setMatchResult(null);
       }
+      setProposalToDelete(null);
       setSrAnnouncement("Proposta excluída do histórico com sucesso.");
     } catch (err) {
       const msg =
@@ -1109,7 +1122,10 @@ ${proposal.generated_proposal_en}`;
         {/* Workspace: Form (5 cols) + Match Result / Guide (7 cols) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-start">
           {/* Left Column: NGO Diagnosis & Match Form */}
-          <section className="lg:col-span-5 min-w-0">
+          <section
+            id="diagnostico-organizacao"
+            className="lg:col-span-5 min-w-0 scroll-mt-24"
+          >
             <div className="gb-card rounded-3xl p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                 <h2 className="font-display text-lg sm:text-xl font-bold text-[#F3F7F4] flex items-center gap-2">
@@ -1555,7 +1571,10 @@ ${proposal.generated_proposal_en}`;
         </div>
 
         {/* Full-Width Live Grants Radar (1 col mobile, 2 cols tablet, 3 cols desktop) */}
-        <section className="space-y-4 sm:space-y-5 min-w-0">
+        <section
+          id="radar-editais"
+          className="space-y-4 sm:space-y-5 min-w-0 scroll-mt-24"
+        >
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
             <div className="min-w-0">
               <h2 className="font-display text-xl sm:text-2xl font-bold text-[#F3F7F4] flex items-center gap-2">
@@ -1733,7 +1752,10 @@ ${proposal.generated_proposal_en}`;
         </section>
 
         {/* Compact Saved Proposals History Section (GET /api/proposals) */}
-        <section className="space-y-4 min-w-0">
+        <section
+          id="historico-propostas"
+          className="space-y-4 min-w-0 scroll-mt-24"
+        >
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
             <div className="min-w-0">
               <h2 className="font-display text-lg sm:text-xl font-bold text-[#F3F7F4] flex items-center gap-2">
@@ -1837,7 +1859,7 @@ ${proposal.generated_proposal_en}`;
                         <button
                           type="button"
                           onClick={() => handleLoadSavedProposal(proposal)}
-                          className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#050B08] hover:bg-[#20BD80]/15 text-[#57DCA0] border border-[#1A2F24] hover:border-[#20BD80]/55 px-3 py-1.5 text-xs font-display font-semibold transition cursor-pointer"
+                          className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#050B08] hover:bg-[#20BD80]/15 text-[#57DCA0] border border-[#1A2F24] hover:border-[#20BD80]/55 px-3 py-1.5 text-xs font-display font-semibold transition cursor-pointer whitespace-nowrap"
                         >
                           <Eye className="w-3.5 h-3.5 shrink-0" />
                           <span>Visualizar Proposta</span>
@@ -1845,17 +1867,18 @@ ${proposal.generated_proposal_en}`;
 
                         <button
                           type="button"
-                          onClick={() => void handleDeleteProposal(proposal.id)}
+                          onClick={() => requestDeleteProposal(proposal)}
                           disabled={deletingProposalId === proposal.id}
                           title="Excluir proposta do histórico"
                           aria-label={`Excluir proposta do edital ${grantTitle}`}
-                          className="min-h-[36px] w-9 inline-flex items-center justify-center rounded-xl bg-[#050B08] hover:bg-red-950/50 text-[#8EA396] hover:text-red-300 border border-[#1A2F24] hover:border-red-500/45 transition cursor-pointer disabled:opacity-50 shrink-0"
+                          className="min-h-[36px] border border-red-500/25 bg-red-500/10 text-red-400 hover:bg-red-500/20 hover:border-red-500/40 rounded-lg px-2.5 py-1.5 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
                         >
                           {deletingProposalId === proposal.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-red-300" />
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-red-300 shrink-0" />
                           ) : (
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-3.5 h-3.5 shrink-0" />
                           )}
+                          <span>Excluir</span>
                         </button>
                       </div>
                     </div>
@@ -1867,32 +1890,141 @@ ${proposal.generated_proposal_en}`;
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-[#1A2F24] py-6 text-xs text-[#8EA396]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-center sm:text-left">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+      {/* Institutional 3-Column Branded Footer */}
+      <footer className="border-t border-[#1A2F24] bg-[#050B08]/95 pt-10 pb-6 text-xs text-[#8EA396]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {/* Column 1: Brand & Mission */}
+            <div className="space-y-3.5">
+              <div className="flex items-center gap-2.5">
+                <BrandMark className="w-9 h-9" />
+                <div>
+                  <span className="font-display font-bold text-base tracking-tight text-[#F3F7F4]">
+                    GrantBridge <span className="text-[#57DCA0]">AI</span>
+                  </span>
+                  <p className="text-[11px] text-[#57DCA0] font-mono">
+                    Climate Finance Bridge
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-xs text-[#8EA396] leading-relaxed max-w-sm">
+                Infraestrutura de inteligência artificial para conectar projetos
+                socioambientais brasileiros a fundos climáticos internacionais.
+              </p>
+
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0B1611] border border-[#1A2F24] text-[11px] font-mono text-[#57DCA0]">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#20BD80] shrink-0" />
+                <span>LGPD &amp; Acessibilidade WCAG</span>
+              </div>
+            </div>
+
+            {/* Column 2: Navigation & Resources */}
+            <div className="space-y-3">
+              <h3 className="font-display font-semibold text-xs uppercase tracking-wider text-[#F3F7F4]">
+                Navegação &amp; Recursos
+              </h3>
+              <ul className="space-y-2 text-xs">
+                <li>
+                  <a
+                    href="#diagnostico-organizacao"
+                    className="text-[#8EA396] hover:text-[#57DCA0] transition inline-flex items-center gap-1.5"
+                  >
+                    <Compass className="w-3.5 h-3.5 text-[#20BD80] shrink-0" />
+                    <span>Diagnóstico da Organização</span>
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#radar-editais"
+                    className="text-[#8EA396] hover:text-[#57DCA0] transition inline-flex items-center gap-1.5"
+                  >
+                    <Radar className="w-3.5 h-3.5 text-[#20BD80] shrink-0" />
+                    <span>Radar de Editais Internacionais</span>
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#historico-propostas"
+                    className="text-[#8EA396] hover:text-[#57DCA0] transition inline-flex items-center gap-1.5"
+                  >
+                    <History className="w-3.5 h-3.5 text-[#20BD80] shrink-0" />
+                    <span>Histórico de Propostas</span>
+                  </a>
+                </li>
+                <li className="pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setIngestModalOpen(true)}
+                    className="text-[#57DCA0] hover:text-[#20BD80] font-medium transition inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Adicionar Edital ao Radar</span>
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            {/* Column 3: Project & Authorship */}
+            <div className="space-y-3">
+              <h3 className="font-display font-semibold text-xs uppercase tracking-wider text-[#F3F7F4]">
+                Projeto &amp; Autoria
+              </h3>
+              <div className="space-y-2 text-xs">
+                <div className="flex flex-wrap items-center gap-3">
+                  <a
+                    href="https://github.com/fau-33/grantbridge-ai"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#8EA396] hover:text-[#57DCA0] transition inline-flex items-center gap-1"
+                  >
+                    <span>Repositório GitHub</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                  <span className="text-[#1A2F24]">•</span>
+                  <a
+                    href="https://grantbridge-ai.onrender.com/api/health"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#8EA396] hover:text-[#57DCA0] transition inline-flex items-center gap-1"
+                  >
+                    <span>Status da API</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                </div>
+
+                <p className="text-xs text-[#8EA396] leading-relaxed">
+                  Desenvolvido por{" "}
+                  <a
+                    href="https://github.com/fau-33"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#57DCA0] hover:text-[#20BD80] font-medium underline-offset-4 hover:underline transition"
+                  >
+                    Flávio Félix
+                  </a>{" "}
+                  • Equipe Solo Developer
+                </p>
+
+                <div className="pt-1">
+                  <span className="inline-flex items-center font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#0B1611] border border-[#1A2F24] text-[#E7BD71]">
+                    Hack Brasil 2026 — Meio Ambiente &amp; Economia Verde
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Copyright Bar */}
+          <div className="pt-5 border-t border-[#1A2F24]/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#8EA396]">
             <span>
-              GrantBridge AI • Hack Brasil 2026 (Meio Ambiente &amp; Economia
-              Verde)
+              © 2026 GrantBridge AI. Todos os direitos reservados.
             </span>
-            <span className="hidden sm:inline text-[#1A2F24]">•</span>
             <span>
-              Desenvolvido por{" "}
-              <a
-                href="https://github.com/fau-33"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#57DCA0] hover:text-[#20BD80] font-medium underline-offset-4 hover:underline transition"
-              >
-                Flávio Félix
-              </a>{" "}
-              (Equipe Solo Developer)
+              Financiamento Climático Global • Propostas Técnicas Bilingues
+              (EN/PT) • Alertas Diretos
             </span>
           </div>
-          <span className="text-[11px] text-[#8EA396]">
-            Financiamento Climático Global • Propostas Técnicas em Inglês •
-            Alertas Diretos
-          </span>
         </div>
       </footer>
 
@@ -2171,18 +2303,16 @@ ${proposal.generated_proposal_en}`;
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#1A2F24]">
                   <button
                     type="button"
-                    onClick={() =>
-                      void handleDeleteProposal(selectedModalProposal.id)
-                    }
+                    onClick={() => requestDeleteProposal(selectedModalProposal)}
                     disabled={deletingProposalId === selectedModalProposal.id}
-                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-950/35 hover:bg-red-950/60 text-red-300 border border-red-500/35 text-xs font-display font-semibold transition cursor-pointer disabled:opacity-50"
+                    className="min-h-[38px] border border-red-500/25 bg-red-500/10 text-red-400 hover:bg-red-500/20 hover:border-red-500/40 rounded-lg px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
                   >
                     {deletingProposalId === selectedModalProposal.id ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                     ) : (
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
                     )}
-                    <span>Excluir Proposta</span>
+                    <span>Excluir</span>
                   </button>
 
                   <button
@@ -2200,6 +2330,95 @@ ${proposal.generated_proposal_en}`;
                     className="min-h-[40px] inline-flex items-center justify-center px-5 py-2 rounded-xl bg-[#050B08] hover:bg-[#1A2F24] text-[#F3F7F4] border border-[#1A2F24] text-xs font-display font-semibold transition cursor-pointer"
                   >
                     Fechar
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+      {/* Custom Delete Confirmation Modal (replaces browser window.confirm) */}
+      {proposalToDelete &&
+        (() => {
+          const fallbackGrant = grants.find(
+            (g) => g.id === proposalToDelete.grant_id,
+          );
+          const deleteGrantTitle =
+            proposalToDelete.grant_title ||
+            fallbackGrant?.title ||
+            "Edital Climático Internacional";
+          const deleteGrantOrg =
+            proposalToDelete.grant_organization ||
+            fallbackGrant?.organization ||
+            "Fundo Internacional";
+          const isDeleting = deletingProposalId === proposalToDelete.id;
+
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-confirm-modal-title"
+              onClick={() => {
+                if (!isDeleting) {
+                  setProposalToDelete(null);
+                }
+              }}
+              className="fixed inset-0 z-[60] bg-[#050B08]/80 backdrop-blur-sm flex items-center justify-center p-4"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-2xl bg-[#0B1611] border border-[#1A2F24] shadow-[0_24px_64px_-16px_rgba(0,0,0,0.9)] p-5 sm:p-6 space-y-5"
+              >
+                <div className="flex items-start gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+
+                  <div className="space-y-1.5 min-w-0">
+                    <h2
+                      id="delete-confirm-modal-title"
+                      className="font-display text-base sm:text-lg font-bold text-[#F3F7F4]"
+                    >
+                      Excluir proposta do histórico?
+                    </h2>
+                    <p className="text-xs text-[#8EA396] leading-relaxed break-words">
+                      Você está prestes a remover a proposta para{" "}
+                      <strong className="text-[#F3F7F4]">
+                        {deleteGrantTitle}
+                      </strong>{" "}
+                      ({deleteGrantOrg}). Esta ação é permanente e não poderá
+                      ser desfeita.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#1A2F24]">
+                  <button
+                    type="button"
+                    onClick={() => setProposalToDelete(null)}
+                    disabled={isDeleting}
+                    className="min-h-[38px] px-4 py-2 rounded-xl bg-[#050B08] hover:bg-[#1A2F24]/70 text-[#F3F7F4] border border-[#1A2F24] text-xs font-display font-semibold transition cursor-pointer disabled:opacity-50"
+                  >
+                    Cancelar
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void confirmDeleteProposal()}
+                    disabled={isDeleting}
+                    className="min-h-[38px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-display font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                  >
+                    {isDeleting ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        <span>Excluindo...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Sim, excluir</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
