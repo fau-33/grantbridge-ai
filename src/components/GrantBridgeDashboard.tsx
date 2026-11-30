@@ -193,6 +193,130 @@ const INITIAL_SEED_GRANTS: Grant[] = [
   },
 ];
 
+const PROPOSALS_CACHE_KEY = "grantbridge_proposals_cache";
+
+const INITIAL_SEED_PROPOSALS: ProposalSummary[] = [
+  {
+    id: 4,
+    organization_name: "Cooperativa Extrativista Ribeirinha do Pará",
+    ong_profile:
+      "Somos uma cooperativa extrativista de 140 famílias ribeirinhas no Pará (Amazônia) que produz óleo de copaíba, castanha-do-brasil e açaí manejado, buscando financiamento internacional para certificação orgânica, energia solar nas agroindústrias comunitárias e rastreabilidade contra o desmatamento.",
+    grant_id: 5,
+    match_score: 98,
+    generated_proposal_en: `# Project Concept Note: Strengthening Sustainable Bioeconomy and Forest Protection in the Brazilian Amazon
+
+## Executive Summary
+This project seeks US$145,000 to empower a cooperative of 140 riverine families in Pará, Brazilian Amazon, engaged in the sustainable extraction and processing of copaíba oil, Brazil nuts, and açaí. The funding will enable organic certification for their products, implement solar energy solutions for community agro-industries, and establish a robust traceability system to combat deforestation. By enhancing market access, reducing carbon footprint, and ensuring forest-friendly supply chains, the initiative will bolster local livelihoods while safeguarding critical Amazonian biodiversity.
+
+## Local Environmental Impact in Brazil
+The cooperative operates within a highly biodiverse region of the Amazon, directly contributing to the conservation of standing forests through sustainable extractive practices. Organic certification will validate their commitment to ecological integrity, preventing the use of harmful chemicals and promoting healthy ecosystems. The transition to solar energy for agro-industries will significantly reduce reliance on fossil fuels, lowering greenhouse gas emissions and demonstrating a model for sustainable rural development. Furthermore, the traceability system will provide transparent proof of deforestation-free production, creating a strong market incentive for forest protection and empowering consumers to support environmentally responsible products. This directly addresses local deforestation pressures and biodiversity loss.
+
+## Alignment with Donor Goals
+This project aligns perfectly with the Rainforest Trust's "Action Fund for Threatened Tropical Forest & Bioeconomy Conservation" goals. Our cooperative's work directly supports the establishment of sustainable agroforestry and a standing-forest bioeconomy by valorizing non-timber forest products. The initiative to achieve organic certification and implement a traceability system directly contributes to halting deforestation and fostering sustainable economic alternatives that rely on intact forest ecosystems. By strengthening the economic viability of forest-dependent communities, we create powerful local stewards for conservation, a core tenet of the Rainforest Trust's mission to partner with local conservation NGOs and Indigenous associations in the Amazon.
+
+## Budget Breakdown
+* **Organic Certification Process (Consultancy, Audits, Fees):** US$ 30,000
+* **Solar Energy System Installation (Panels, Batteries, Inverters for 3 agro-industries):** US$ 70,000
+* **Traceability System Development & Implementation (Software, Training, Equipment):** US$ 35,000
+* **Contingency (5%):** US$ 10,000
+
+**Total Requested:** US$ 145,000
+
+## UN SDGs
+This project directly contributes to several UN Sustainable Development Goals:
+* **SDG 1: No Poverty** (Target 1.2 & Target 1.4)
+* **SDG 2: Zero Hunger** (Target 2.3)
+* **SDG 7: Affordable and Clean Energy** (Target 7.2)
+* **SDG 8: Decent Work and Economic Growth** (Target 8.5)
+* **SDG 12: Responsible Consumption and Production** (Target 12.2)
+* **SDG 13: Climate Action** (Target 13.1)
+* **SDG 15: Life on Land** (Target 15.1, Target 15.2 & Target 15.5)
+* **SDG 17: Partnerships for the Goals** (Target 17.17)`,
+    generated_proposal_pt: `# Nota Conceitual do Projeto: Fortalecimento da Bioeconomia Sustentável e Proteção Florestal na Amazônia Brasileira
+
+## Resumo Executivo
+Este projeto solicita US$ 145.000 para fortalecer uma cooperativa de 140 famílias ribeirinhas no Pará (Amazônia brasileira) dedicadas ao manejo sustentável de óleo de copaíba, castanha-do-brasil e açaí. O recurso viabilizará a certificação orgânica dos produtos, sistemas de energia solar para 3 agroindústrias comunitárias e um sistema de rastreabilidade contra o desmatamento.
+
+## Impacto Ambiental Local no Brasil
+Conservação direta da floresta em pé, transição para matriz energética limpa nas agroindústrias comunitárias e garantia de cadeias produtivas livres de desmatamento na Amazônia Oriental.
+
+## Alinhamento com os Objetivos do Fundo Doador
+Alinhamento direto com o Action Fund da Rainforest Trust para conservação de florestas tropicais ameaçadas e bioeconomia liderada por comunidades locais.
+
+## Visão Geral do Orçamento
+* **Certificação Orgânica (Consultoria, Auditorias e Taxas):** US$ 30,000
+* **Energia Solar (Painéis, Baterias e Inversores para 3 agroindústrias):** US$ 70,000
+* **Sistema de Rastreabilidade (Software, Capacitação e Equipamentos):** US$ 35,000
+* **Contingência Operacional (5%):** US$ 10,000
+**Total Solicitado:** US$ 145,000`,
+    proposal_status: "draft",
+    analysis_json: "{}",
+    phone_notified: "5571*****34",
+    notification_status: "provider_http_400",
+    created_at: "2026-11-30T18:43:38.646153+00:00",
+    grant_title:
+      "Action Fund for Threatened Tropical Forest & Bioeconomy Conservation",
+    grant_organization: "Rainforest Trust",
+  },
+  {
+    id: 1,
+    organization_name:
+      "Associação de Marisqueiras e Pescadores da Baía de Todos-os-Santos",
+    ong_profile:
+      "Associação comunitária de mulheres marisqueiras e pescadores artesanais na Baía de Todos-os-Santos (Bahia, Brasil) que atua na restauração de 45 hectares de manguezais degradados, monitoramento participativo da biodiversidade costeira e educação ambiental climática para 220 famílias.",
+    grant_id: 6,
+    match_score: 95,
+    generated_proposal_en: `# Project Concept Note: Community-Led Mangrove Restoration and Coastal Livelihoods in Baía de Todos-os-Santos, Brazil
+
+## Executive Summary
+This project proposes a comprehensive community-led initiative by a grassroots association of female shellfish gatherers (marisqueiras) and artisanal fishers in Baía de Todos-os-Santos, Bahia, Brazil. We aim to restore 45 hectares of degraded mangrove ecosystems, implement participatory coastal biodiversity monitoring, and deliver climate environmental education to 220 local families.
+
+## Local Environmental Impact in Brazil
+The restoration of 45 hectares of degraded mangroves in Baía de Todos-os-Santos will restore vital nursery habitats for marine species, sequester blue carbon, and protect shorelines from erosion and extreme weather events.
+
+## Alignment with Donor Goals
+This project aligns with the Blue Action Fund's "Marine Protected Areas & Coastal Livelihoods Grant" by strengthening coastal ecosystem resilience and sustainable livelihoods for 220 traditional fishing families.
+
+## Budget Breakdown
+**Total Estimated Project Cost: €850,000**
+* **Personnel Costs:** €250,000
+* **Mangrove Restoration Activities (45 ha):** €300,000
+* **Participatory Monitoring & Research:** €120,000
+* **Environmental Education & Community Outreach:** €80,000
+* **Project Management, Audits & Contingency:** €100,000
+
+## UN SDGs
+* **SDG 14: Life Below Water** (Targets 14.2 & 14.5)
+* **SDG 13: Climate Action** (Targets 13.1 & 13.2)
+* **SDG 15: Life on Land** (Target 15.1)
+* **SDG 4: Quality Education** (Target 4.7)
+* **SDG 8: Decent Work and Economic Growth** (Target 8.5)
+* **SDG 17: Partnerships for the Goals** (Target 17.17)`,
+    generated_proposal_pt: `# Nota Conceitual do Projeto: Restauração Comunitária de Manguezais e Meios de Vida Costeiros na Baía de Todos-os-Santos, Brasil
+
+## Resumo Executivo
+Iniciativa liderada por mulheres marisqueiras e pescadores artesanais na Baía de Todos-os-Santos (Bahia) para restaurar 45 hectares de manguezais degradados, implementar monitoramento participativo da biodiversidade marinha e fortalecer a resiliência climática de 220 famílias costeiras.
+
+## Impacto Ambiental Local no Brasil
+Recuperação de 45 hectares de berçários marinhos e carbono azul, proteção costeira contra erosão e fortalecimento da pesca artesanal sustentável.
+
+## Visão Geral do Orçamento
+**Custo Total Estimado (3 anos): €850,000**
+* **Equipe Técnica e Coordenação Local:** €250,000
+* **Atividades de Restauração de Manguezais (45 ha):** €300,000
+* **Monitoramento Participativo e Equipamentos:** €120,000
+* **Educação Ambiental e Engajamento Comunitário:** €80,000
+* **Gestão, Auditoria e Contingência:** €100,000`,
+    proposal_status: "draft",
+    analysis_json: "{}",
+    phone_notified: "5571*****34",
+    notification_status: "demo_fallback_zero_balance",
+    created_at: "2026-11-30T18:21:43.854134+00:00",
+    grant_title: "Marine Protected Areas & Coastal Livelihoods Grant",
+    grant_organization: "Blue Action Fund",
+  },
+];
+
 const QUICK_PRESETS = [
   {
     id: "manguezais",
@@ -344,9 +468,11 @@ export function GrantBridgeDashboard() {
   const [editedProposalPt, setEditedProposalPt] = useState("");
   const [savingProposalEdit, setSavingProposalEdit] = useState(false);
 
-  // Saved proposals history from GET /api/proposals
-  const [proposals, setProposals] = useState<ProposalSummary[]>([]);
-  const [proposalsLoading, setProposalsLoading] = useState(true);
+  // Saved proposals history from GET /api/proposals (initialized with real DB examples + localStorage cache for 0ms load)
+  const [proposals, setProposals] = useState<ProposalSummary[]>(
+    INITIAL_SEED_PROPOSALS,
+  );
+  const [proposalsLoading, setProposalsLoading] = useState(false);
   const [selectedModalProposal, setSelectedModalProposal] =
     useState<ProposalSummary | null>(null);
   const [modalLang, setModalLang] = useState<"en" | "pt">("en");
@@ -424,7 +550,19 @@ export function GrantBridgeDashboard() {
     setGrantsLoading(false);
 
     if (proposalsOutcome.status === "fulfilled") {
-      setProposals(proposalsOutcome.value.proposals);
+      const freshProposals =
+        proposalsOutcome.value.proposals.length > 0
+          ? proposalsOutcome.value.proposals
+          : INITIAL_SEED_PROPOSALS;
+      setProposals(freshProposals);
+      try {
+        window.localStorage.setItem(
+          PROPOSALS_CACHE_KEY,
+          JSON.stringify(freshProposals),
+        );
+      } catch {
+        // ignore quota errors
+      }
     }
     setProposalsLoading(false);
   }, []);
@@ -432,7 +570,17 @@ export function GrantBridgeDashboard() {
   const refreshProposalsOnly = useCallback(async () => {
     try {
       const data = await getProposals(10);
-      setProposals(data.proposals);
+      if (data.proposals.length > 0) {
+        setProposals(data.proposals);
+        try {
+          window.localStorage.setItem(
+            PROPOSALS_CACHE_KEY,
+            JSON.stringify(data.proposals),
+          );
+        } catch {
+          // ignore quota errors
+        }
+      }
     } catch {
       // keep existing proposals list on transient error
     }
@@ -456,6 +604,17 @@ export function GrantBridgeDashboard() {
   }, []);
 
   useEffect(() => {
+    try {
+      const cachedRaw = window.localStorage.getItem(PROPOSALS_CACHE_KEY);
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setProposals(parsed as ProposalSummary[]);
+        }
+      }
+    } catch {
+      // ignore invalid cache
+    }
     void fetchAllInitialData();
   }, [fetchAllInitialData]);
 
@@ -2354,7 +2513,6 @@ ${proposal.generated_proposal_en}`;
                   grant,
                   grantsLang,
                 );
-                const isCustomGrant = grant.id > 6;
                 const callBadge = getCallStatusBadge(grant.call_status);
                 const verifyBadge = getVerificationBadge(
                   grant.verification_status,
@@ -2453,24 +2611,6 @@ ${proposal.generated_proposal_en}`;
                           <Eye className="w-3.5 h-3.5 shrink-0" />
                           <span>Ver Detalhes</span>
                         </button>
-
-                        {isCustomGrant && (
-                          <button
-                            type="button"
-                            onClick={() => requestDeleteGrant(grant)}
-                            disabled={deletingGrantId === grant.id}
-                            title="Excluir edital adicionado"
-                            aria-label={`Excluir edital ${displayTitle}`}
-                            className="min-h-[36px] border border-red-500/25 bg-red-500/10 text-red-400 hover:bg-red-500/20 hover:border-red-500/40 rounded-lg px-2.5 py-1.5 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
-                          >
-                            {deletingGrantId === grant.id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-red-300 shrink-0" />
-                            ) : (
-                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                            )}
-                            <span>Excluir</span>
-                          </button>
-                        )}
                       </div>
 
                       <a
@@ -2618,22 +2758,6 @@ ${proposal.generated_proposal_en}`;
                         >
                           <Eye className="w-3.5 h-3.5 shrink-0" />
                           <span>Visualizar Proposta</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => requestDeleteProposal(proposal)}
-                          disabled={deletingProposalId === proposal.id}
-                          title="Excluir proposta do histórico"
-                          aria-label={`Excluir proposta do edital ${grantTitle}`}
-                          className="min-h-[36px] border border-red-500/25 bg-red-500/10 text-red-400 hover:bg-red-500/20 hover:border-red-500/40 rounded-lg px-2.5 py-1.5 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
-                        >
-                          {deletingProposalId === proposal.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-red-300 shrink-0" />
-                          ) : (
-                            <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                          )}
-                          <span>Excluir</span>
                         </button>
                       </div>
                     </div>
