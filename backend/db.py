@@ -129,6 +129,22 @@ def init_db() -> dict[str, Any]:
                             ),
                         )
                         seeded += 1
+                else:
+                    for g in SEED_GRANTS:
+                        cur.execute(
+                            """
+                            UPDATE grants
+                            SET source_url = %s
+                            WHERE (title = %s OR organization = %s)
+                              AND source_url <> %s;
+                            """,
+                            (
+                                g["source_url"],
+                                g["title"],
+                                g["organization"],
+                                g["source_url"],
+                            ),
+                        )
             conn.commit()
         logger.info("Neon PostgreSQL initialized (seeded=%d).", seeded)
         return {"provider": "neon_postgresql", "seeded": seeded}
@@ -192,6 +208,22 @@ def init_db() -> dict[str, Any]:
                     ),
                 )
                 seeded += 1
+        else:
+            for g in SEED_GRANTS:
+                cur.execute(
+                    """
+                    UPDATE grants
+                    SET source_url = ?
+                    WHERE (title = ? OR organization = ?)
+                      AND source_url <> ?;
+                    """,
+                    (
+                        g["source_url"],
+                        g["title"],
+                        g["organization"],
+                        g["source_url"],
+                    ),
+                )
     logger.warning(
         "DATABASE_URL not set; running with local SQLite fallback (seeded=%d).",
         seeded,

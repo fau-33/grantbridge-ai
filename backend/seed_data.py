@@ -12,7 +12,7 @@ SEED_GRANTS = [
             "and local NGOs in Latin America working on coastal ecosystem restoration, "
             "mangrove conservation, climate adaptation, and environmental justice."
         ),
-        "source_url": "https://www.greengrants.org/what-we-do/grants/",
+        "source_url": "https://www.greengrants.org/",
         "raw_markdown": (
             "# Global Greengrants Fund\n\n"
             "Global Greengrants Fund supports local, community-led environmental solutions "
@@ -68,7 +68,7 @@ SEED_GRANTS = [
             "in developing countries, including Atlantic Forest and Amazon biodiversity "
             "monitoring, native species recovery, and environmental education."
         ),
-        "source_url": "https://www.rufford.org/grants/",
+        "source_url": "https://www.rufford.org/",
         "raw_markdown": (
             "# The Rufford Foundation — Small Grants\n\n"
             "The Rufford Foundation funds nature conservation projects across the developing "
@@ -87,7 +87,7 @@ SEED_GRANTS = [
             "and Atlantic Forest to establish protected areas, halt deforestation, and foster "
             "sustainable agroforestry and standing-forest bioeconomy."
         ),
-        "source_url": "https://www.rainforesttrust.org/our-work/conservation-action-fund/",
+        "source_url": "https://www.rainforesttrust.org/",
         "raw_markdown": (
             "# Rainforest Trust — Conservation Action Fund\n\n"
             "Rainforest Trust works in partnership with local NGOs and indigenous communities "

@@ -45,6 +45,81 @@ import { BrazilGlobeSvg } from "./BrazilGlobeSvg";
 import { IngestModal } from "./IngestModal";
 import { MatchScoreRing } from "./MatchScoreRing";
 
+const INITIAL_SEED_GRANTS: Grant[] = [
+  {
+    id: 6,
+    title: "Marine Protected Areas & Coastal Livelihoods Grant",
+    organization: "Blue Action Fund",
+    country: "Germany (Global Tropical Coasts)",
+    funding_amount: "€200,000 – €1,500,000",
+    deadline: "Periodic Thematic Calls",
+    description:
+      "Co-finances NGO-led marine and coastal conservation projects that strengthen marine protected areas, restore mangroves and coral reefs, and improve sustainable livelihoods for coastal fishing communities.",
+    source_url: "https://www.blueactionfund.org/",
+    created_at: "2026-01-01T00:00:00Z",
+  },
+  {
+    id: 5,
+    title: "Action Fund for Threatened Tropical Forest & Bioeconomy Conservation",
+    organization: "Rainforest Trust",
+    country: "United States (Tropical Regions / Amazon)",
+    funding_amount: "US$ 25,000 – US$ 150,000",
+    deadline: "Quarterly Review Cycles",
+    description:
+      "Partners with local conservation NGOs and Indigenous associations in the Amazon and Atlantic Forest to establish protected areas, halt deforestation, and foster sustainable agroforestry and standing-forest bioeconomy.",
+    source_url: "https://www.rainforesttrust.org/",
+    created_at: "2026-01-01T00:00:00Z",
+  },
+  {
+    id: 4,
+    title: "Rufford Small Grants for Nature Conservation",
+    organization: "The Rufford Foundation",
+    country: "United Kingdom (Developing Countries)",
+    funding_amount: "£6,000 – £15,000 (~US$ 19,000)",
+    deadline: "Rolling (Year-round Applications)",
+    description:
+      "Small grants for early-stage and community-based nature conservation projects in developing countries, including Atlantic Forest and Amazon biodiversity monitoring, native species recovery, and environmental education.",
+    source_url: "https://www.rufford.org/",
+    created_at: "2026-01-01T00:00:00Z",
+  },
+  {
+    id: 3,
+    title: "Frontline Communities & Indigenous Climate Leadership Fund",
+    organization: "Climate Justice Resilience Fund",
+    country: "United States (Global South Focus)",
+    funding_amount: "US$ 50,000 – US$ 250,000",
+    deadline: "Periodic Open Calls",
+    description:
+      "Supports women, youth, and Indigenous Peoples on the frontlines of the climate crisis to design and scale community-led climate resilience, agroecology, and adaptive livelihoods in vulnerable biomes.",
+    source_url: "https://www.cjrfund.org/",
+    created_at: "2026-01-01T00:00:00Z",
+  },
+  {
+    id: 2,
+    title: "Community-Based Climate Adaptation & Circular Economy Programme",
+    organization: "UNDP GEF Small Grants Programme",
+    country: "United Nations (Brazil Country Programme)",
+    funding_amount: "Up to US$ 50,000",
+    deadline: "Rolling / Annual Calls",
+    description:
+      "Non-reimbursable financial and technical support directly to civil society organizations, waste-picker cooperatives, and rural associations in Brazil for biodiversity conservation, sustainable land management, and circular economy.",
+    source_url: "https://sgp.undp.org/",
+    created_at: "2026-01-01T00:00:00Z",
+  },
+  {
+    id: 1,
+    title: "Grassroots Environmental Justice & Coastal Resilience Grant",
+    organization: "Global Greengrants Fund",
+    country: "United States (Global / Latin America)",
+    funding_amount: "US$ 5,000 – US$ 25,000",
+    deadline: "Rolling (Quarterly Advisory Cycles)",
+    description:
+      "Direct, flexible funding for grassroots community groups, artisanal fishers, and local NGOs in Latin America working on coastal ecosystem restoration, mangrove conservation, climate adaptation, and environmental justice.",
+    source_url: "https://www.greengrants.org/",
+    created_at: "2026-01-01T00:00:00Z",
+  },
+];
+
 const QUICK_PRESETS = [
   {
     id: "manguezais",
@@ -159,8 +234,8 @@ export function GrantBridgeDashboard() {
   const [healthLoading, setHealthLoading] = useState(true);
   const [healthError, setHealthError] = useState<string | null>(null);
 
-  // Real grants from GET /api/grants
-  const [grants, setGrants] = useState<Grant[]>([]);
+  // Real grants from GET /api/grants (initialized with seed grants for zero cold-start delay)
+  const [grants, setGrants] = useState<Grant[]>(INITIAL_SEED_GRANTS);
   const [grantsLoading, setGrantsLoading] = useState(true);
   const [grantsError, setGrantsError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -671,11 +746,7 @@ export function GrantBridgeDashboard() {
                   </div>
                   <div className="text-right sm:text-left">
                     <div className="font-display text-2xl sm:text-3xl font-bold text-[#F3F7F4]">
-                      {grantsLoading ? (
-                        <span className="text-[#8EA396]">—</span>
-                      ) : (
-                        grants.length
-                      )}
+                      {grants.length}
                     </div>
                     <p className="text-[11px] text-[#8EA396] mt-0.5 hidden sm:block">
                       Editais Ativos
@@ -731,9 +802,7 @@ export function GrantBridgeDashboard() {
 
             {/* Vector Globe SVG — Compact on Mobile */}
             <div className="lg:col-span-5 flex items-center justify-center py-1 sm:py-2">
-              <BrazilGlobeSvg
-                activeGrantsCount={grantsLoading ? null : grants.length}
-              />
+              <BrazilGlobeSvg activeGrantsCount={grants.length} />
             </div>
           </div>
         </div>
@@ -1158,7 +1227,7 @@ export function GrantBridgeDashboard() {
           </div>
 
           {/* Grants Grid: 1 col mobile -> 2 cols md -> 3 cols lg */}
-          {grantsLoading ? (
+          {grantsLoading && grants.length === 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {[1, 2, 3].map((item) => (
                 <div
@@ -1174,7 +1243,7 @@ export function GrantBridgeDashboard() {
                 </div>
               ))}
             </div>
-          ) : grantsError ? (
+          ) : grantsError && grants.length === 0 ? (
             <div className="gb-card rounded-2xl p-6 text-center space-y-3 border border-red-500/30">
               <AlertTriangle className="w-6 h-6 text-red-400 mx-auto" />
               <div className="text-sm font-medium text-[#F3F7F4]">
