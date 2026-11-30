@@ -46,6 +46,10 @@ class Settings:
         return os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
 
     @property
+    def admin_api_key(self) -> str:
+        return os.getenv("ADMIN_API_KEY", "").strip()
+
+    @property
     def allowed_origins(self) -> list[str]:
         raw = os.getenv(
             "ALLOWED_ORIGINS",

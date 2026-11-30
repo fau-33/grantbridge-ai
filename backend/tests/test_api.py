@@ -254,8 +254,11 @@ def test_match_requires_lgpd_consent_when_phone_is_provided(client, monkeypatch)
     assert "LGPD" in response.json()["detail"]
 
 
-def test_match_rejects_invalid_brazilian_phone_ddd(client, monkeypatch):
-    monkeypatch.setattr(main, "list_grants", lambda: SAMPLE_GRANTS)
+def test_match_rejects_invalid_brazilian_phone_ddd_without_calling_gemini(client, monkeypatch):
+    def fail_if_called(*_args, **_kwargs):
+        raise AssertionError("match_and_draft_proposal must NOT be called when phone DDD is invalid")
+
+    monkeypatch.setattr(main, "match_and_draft_proposal", fail_if_called)
 
     response = client.post(
         "/api/match",
@@ -269,6 +272,145 @@ def test_match_rejects_invalid_brazilian_phone_ddd(client, monkeypatch):
 
     assert response.status_code == 422
     assert "DDD" in response.json()["detail"] or "Telefone" in response.json()["detail"]
+
+
+def test_match_persists_only_masked_phone_in_database(client, monkeypatch):
+    monkeypatch.setattr(main, "list_grants", lambda: SAMPLE_GRANTS)
+    captured_payload: dict = {}
+
+    def fake_insert(payload: dict):
+        captured_payload.update(payload)
+        return {"id": 88, "proposal_status": "draft", "created_at": "2026-11-30T16:00:00Z"}
+
+    monkeypatch.setattr(main, "insert_proposal", fake_insert)
+
+    response = client.post(
+        "/api/match",
+        json={
+            "organization_name": "Associação Mangue Vivo",
+            "ong_profile": "Associação comunitária de restauração de manguezais no litoral do Pará com 120 famílias beneficiadas.",
+            "whatsapp_phone": "71992068034",
+            "lgpd_consent": True,
+        },
+    )
+
+    assert response.status_code == 200
+    assert captured_payload["phone_notified"] == "5571*****34"
+    assert "9920680" not in captured_payload["phone_notified"]
+    assert response.json()["notification"]["phone"] == "5571*****34"
+
+
+def test_admin_api_key_blocks_unauthenticated_edit_and_delete(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_API_KEY", "secret-admin-audit-key")
+    monkeypatch.setattr(main, "delete_proposal", lambda pid: True)
+    monkeypatch.setattr(main, "update_grant", lambda gid, payload: SAMPLE_GRANTS[0])
+
+    # 1. Unauthenticated DELETE -> 401
+    res_unauth_del = client.delete("/api/proposals/42")
+    assert res_unauth_del.status_code == 401
+
+    # 2. Invalid key PATCH -> 401
+    res_bad_key = client.patch(
+        "/api/proposals/42",
+        headers={"X-Admin-Api-Key": "wrong-key"},
+        json={"proposal_status": "ready_to_submit"},
+    )
+    assert res_bad_key.status_code == 401
+
+    # 3. Valid key PUT / DELETE -> 200
+    res_valid_put = client.put(
+        "/api/grants/1",
+        headers={"X-Admin-Api-Key": "secret-admin-audit-key"},
+        json={"call_status": "open"},
+    )
+    assert res_valid_put.status_code == 200
+
+    res_valid_del = client.delete(
+        "/api/proposals/42",
+        headers={"Authorization": "Bearer secret-admin-audit-key"},
+    )
+    assert res_valid_del.status_code == 200
+
+
+def test_fallback_avoids_high_minimum_grant_for_small_budget():
+    import services
+
+    grants_with_high_floor = [
+        {
+            "id": 6,
+            "title": "Marine Protected Areas & Coastal Livelihoods Grant",
+            "title_pt": "Programa para Áreas Marinhas Protegidas",
+            "organization": "Blue Action Fund",
+            "country": "Germany",
+            "funding_amount": "€200,000 – €1,500,000",
+            "deadline": "Chamadas Periódicas",
+            "description": "Coastal and mangrove restoration for large NGOs.",
+            "eligibility_notes": "Exige orçamentos acima de 200 mil euros.",
+        },
+        {
+            "id": 1,
+            "title": "Grassroots Environmental Justice & Coastal Resilience Grant",
+            "title_pt": "Programa de Justiça Ambiental Comunitária e Resiliência Costeira",
+            "organization": "Global Greengrants Fund",
+            "country": "United States",
+            "funding_amount": "US$ 5,000 – US$ 25,000",
+            "deadline": "Fluxo Contínuo",
+            "description": "Direct funding for grassroots coastal and mangrove community groups.",
+            "eligibility_notes": "Associações comunitárias locais.",
+        },
+    ]
+
+    small_org_profile = (
+        "Associação comunitária de mulheres marisqueiras no Pará atuando com replantio de mangue. "
+        "Beneficiários: 120 famílias. Orçamento Estimado: USD 20,000. Experiência: 3 anos de CNPJ."
+    )
+    res = services._heuristic_fallback_match(small_org_profile, grants_with_high_floor)
+
+    assert res["grant_id"] == 1
+    assert sum(c["score"] for c in res["score_breakdown"]) == res["match_score"]
+
+
+def test_sqlite_health_and_update_proposal_returns_grant_metadata(monkeypatch, tmp_path):
+    import db
+    from pathlib import Path
+
+    test_sqlite = Path(tmp_path) / "test_audit.db"
+    monkeypatch.setattr(db, "_is_postgres_configured", lambda: False)
+    monkeypatch.setattr(db, "_SQLITE_PATH", test_sqlite)
+
+    db.init_db()
+    health = db.check_db_health()
+    assert health["connected"] is True
+    assert health["provider"] == "sqlite_local"
+    assert health["grants_count"] == 6
+
+    created = db.insert_proposal(
+        {
+            "organization_name": "Associação Teste SQLite",
+            "ong_profile": "Perfil de teste para validar JOIN no update_proposal.",
+            "grant_id": 1,
+            "match_score": 91,
+            "generated_proposal_en": "# 1. Project Title\nOriginal EN",
+            "generated_proposal_pt": "# 1. Título do Projeto\nOriginal PT",
+            "proposal_status": "draft",
+            "analysis_json": "{}",
+            "phone_notified": "5571992068034",
+            "notification_status": "skipped",
+        }
+    )
+
+    # Re-run init_db() to verify historical unmasked phones get masked idempotently
+    db.init_db()
+
+    updated = db.update_proposal(
+        created["id"],
+        {"proposal_status": "ready_to_submit"},
+    )
+    assert updated is not None
+    assert updated["proposal_status"] == "ready_to_submit"
+    assert updated["grant_title"] is not None and len(updated["grant_title"]) > 3
+    assert updated["grant_organization"] == "Global Greengrants Fund"
+    assert updated["phone_notified"] == "5571*****34"
 
 
 def test_match_returns_explainable_5_criteria_and_14_sections(client, monkeypatch):

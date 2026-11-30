@@ -68,6 +68,19 @@ def _serialize_row(row: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _mask_stored_phone(phone: str) -> str:
+    """Idempotently mask any phone string before or after database persistence (LGPD)."""
+    raw = (phone or "").strip()
+    if not raw:
+        return ""
+    if "*" in raw:
+        return raw
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) <= 4:
+        return ""
+    return f"{digits[:4]}*****{digits[-2:]}"
+
+
 def init_db() -> dict[str, Any]:
     """Create grants and proposals tables and seed 6 real grants if empty."""
     if _is_postgres_configured():
@@ -189,6 +202,39 @@ def init_db() -> dict[str, Any]:
                                 g["organization"],
                             ),
                         )
+
+                # DATA-01: Sanitize custom Green Climate Fund (GCF) record & custom grants metadata
+                cur.execute(
+                    """
+                    UPDATE grants
+                    SET title_pt = CASE
+                            WHEN COALESCE(title_pt, '') = '' THEN 'Financiamento do Fundo Verde para o Clima (GCF) para Países em Desenvolvimento'
+                            ELSE title_pt
+                        END,
+                        summary_pt = CASE
+                            WHEN COALESCE(summary_pt, '') = '' THEN 'O Fundo Verde para o Clima (GCF) mobiliza financiamento em escala para países em desenvolvimento visando ações climáticas transformadoras de mitigação e adaptação lideradas pelos países.'
+                            ELSE summary_pt
+                        END,
+                        eligibility_notes = CASE
+                            WHEN COALESCE(eligibility_notes, '') = '' THEN 'O GCF não recebe propostas diretas de balcão de pequenas ONGs isoladas: o acesso aos recursos ocorre obrigatoriamente por meio de Entidades Acreditadas (Accredited Entities no Brasil, como Funbio, BNDES, PNUD, conservação internacional) e requer carta de não-objeção da Autoridade Nacional Designada (NDA).'
+                            ELSE eligibility_notes
+                        END,
+                        verification_status = 'firecrawl_extracted',
+                        call_status = 'periodic_calls'
+                    WHERE id > 6 AND (organization ILIKE '%Green Climate Fund%' OR source_url ILIKE '%greenclimate.fund%');
+                    """
+                )
+
+                # SEC-02: Idempotently mask any historical unmasked phone numbers in proposals
+                cur.execute(
+                    "SELECT id, phone_notified FROM proposals WHERE COALESCE(phone_notified, '') <> '' AND phone_notified NOT LIKE '%*%';"
+                )
+                unmasked_rows = cur.fetchall()
+                for prow in unmasked_rows:
+                    cur.execute(
+                        "UPDATE proposals SET phone_notified = %s WHERE id = %s;",
+                        (_mask_stored_phone(str(prow["phone_notified"])), prow["id"]),
+                    )
             conn.commit()
         logger.info("Neon PostgreSQL initialized (seeded=%d).", seeded)
         return {"provider": "neon_postgresql", "seeded": seeded}
@@ -320,6 +366,36 @@ def init_db() -> dict[str, Any]:
                         g["organization"],
                     ),
                 )
+
+        # DATA-01 & SEC-02 for SQLite fallback
+        cur.execute(
+            """
+            UPDATE grants
+            SET title_pt = CASE
+                    WHEN COALESCE(title_pt, '') = '' THEN 'Financiamento do Fundo Verde para o Clima (GCF) para Países em Desenvolvimento'
+                    ELSE title_pt
+                END,
+                summary_pt = CASE
+                    WHEN COALESCE(summary_pt, '') = '' THEN 'O Fundo Verde para o Clima (GCF) mobiliza financiamento em escala para países em desenvolvimento visando ações climáticas transformadoras de mitigação e adaptação lideradas pelos países.'
+                    ELSE summary_pt
+                END,
+                eligibility_notes = CASE
+                    WHEN COALESCE(eligibility_notes, '') = '' THEN 'O GCF não recebe propostas diretas de balcão de pequenas ONGs isoladas: o acesso aos recursos ocorre obrigatoriamente por meio de Entidades Acreditadas (Accredited Entities no Brasil, como Funbio, BNDES, PNUD, conservação internacional) e requer carta de não-objeção da Autoridade Nacional Designada (NDA).'
+                    ELSE eligibility_notes
+                END,
+                verification_status = 'firecrawl_extracted',
+                call_status = 'periodic_calls'
+            WHERE id > 6 AND (organization LIKE '%Green Climate Fund%' OR source_url LIKE '%greenclimate.fund%');
+            """
+        )
+        unmasked_sqlite = cur.execute(
+            "SELECT id, phone_notified FROM proposals WHERE COALESCE(phone_notified, '') <> '' AND phone_notified NOT LIKE '%*%';"
+        ).fetchall()
+        for prow in unmasked_sqlite:
+            cur.execute(
+                "UPDATE proposals SET phone_notified = ? WHERE id = ?;",
+                (_mask_stored_phone(str(prow["phone_notified"])), prow["id"]),
+            )
     logger.warning(
         "DATABASE_URL not set; running with local SQLite fallback (seeded=%d).",
         seeded,
@@ -329,12 +405,25 @@ def init_db() -> dict[str, Any]:
 
 def check_db_health() -> dict[str, Any]:
     if not _is_postgres_configured():
-        return {
-            "connected": False,
-            "provider": "sqlite_local_fallback",
-            "status": "not_configured",
-            "detail": "DATABASE_URL is not set; using local SQLite fallback.",
-        }
+        try:
+            with _sqlite_connection() as conn:
+                row = conn.execute("SELECT COUNT(*) FROM grants;").fetchone()
+                grants_count = int(row[0]) if row else 0
+            return {
+                "connected": True,
+                "provider": "sqlite_local",
+                "status": "ok",
+                "grants_count": grants_count,
+                "detail": "DATABASE_URL is not set; using healthy local SQLite database.",
+            }
+        except Exception:
+            logger.exception("SQLite fallback health check failed.")
+            return {
+                "connected": False,
+                "provider": "sqlite_local",
+                "status": "error",
+                "detail": "Unable to read local SQLite database.",
+            }
     try:
         with _pg_connection() as conn:
             with conn.cursor() as cur:
@@ -727,15 +816,29 @@ def update_proposal(proposal_id: int, updates: dict[str, Any]) -> dict[str, Any]
                     UPDATE proposals
                     SET {set_clauses}
                     WHERE id = %s
-                    RETURNING id, COALESCE(organization_name, '') AS organization_name,
-                              ong_profile, grant_id, match_score,
-                              generated_proposal_en,
-                              COALESCE(generated_proposal_pt, '') AS generated_proposal_pt,
-                              COALESCE(NULLIF(proposal_status, ''), 'draft') AS proposal_status,
-                              COALESCE(NULLIF(analysis_json, ''), '{{}}') AS analysis_json,
-                              phone_notified, notification_status, created_at;
+                    RETURNING id;
                     """,
                     tuple(values),
+                )
+                updated_row = cur.fetchone()
+                if not updated_row:
+                    return None
+                cur.execute(
+                    """
+                    SELECT p.id,
+                           COALESCE(p.organization_name, '') AS organization_name,
+                           p.ong_profile, p.grant_id, p.match_score,
+                           p.generated_proposal_en,
+                           COALESCE(p.generated_proposal_pt, '') AS generated_proposal_pt,
+                           COALESCE(NULLIF(p.proposal_status, ''), 'draft') AS proposal_status,
+                           COALESCE(NULLIF(p.analysis_json, ''), '{}') AS analysis_json,
+                           p.phone_notified, p.notification_status, p.created_at,
+                           g.title AS grant_title, g.organization AS grant_organization
+                    FROM proposals p
+                    LEFT JOIN grants g ON g.id = p.grant_id
+                    WHERE p.id = %s;
+                    """,
+                    (proposal_id,),
                 )
                 row = cur.fetchone()
             conn.commit()
@@ -750,14 +853,18 @@ def update_proposal(proposal_id: int, updates: dict[str, Any]) -> dict[str, Any]
             return None
         row = cur.execute(
             """
-            SELECT id, COALESCE(organization_name, '') AS organization_name,
-                   ong_profile, grant_id, match_score,
-                   generated_proposal_en,
-                   COALESCE(generated_proposal_pt, '') AS generated_proposal_pt,
-                   COALESCE(NULLIF(proposal_status, ''), 'draft') AS proposal_status,
-                   COALESCE(NULLIF(analysis_json, ''), '{}') AS analysis_json,
-                   phone_notified, notification_status, created_at
-            FROM proposals WHERE id = ?;
+            SELECT p.id,
+                   COALESCE(p.organization_name, '') AS organization_name,
+                   p.ong_profile, p.grant_id, p.match_score,
+                   p.generated_proposal_en,
+                   COALESCE(p.generated_proposal_pt, '') AS generated_proposal_pt,
+                   COALESCE(NULLIF(p.proposal_status, ''), 'draft') AS proposal_status,
+                   COALESCE(NULLIF(p.analysis_json, ''), '{}') AS analysis_json,
+                   p.phone_notified, p.notification_status, p.created_at,
+                   g.title AS grant_title, g.organization AS grant_organization
+            FROM proposals p
+            LEFT JOIN grants g ON g.id = p.grant_id
+            WHERE p.id = ?;
             """,
             (proposal_id,),
         ).fetchone()

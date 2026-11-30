@@ -7,6 +7,7 @@ grants using Neon PostgreSQL, Firecrawl v2, Google Gemini 2.5 Flash, and Nvoip v
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import time
@@ -34,6 +35,7 @@ from db import (
 )
 from services import (
     ServiceError,
+    _normalize_br_phone,
     extract_grant_from_markdown,
     match_and_draft_proposal,
     scrape_with_firecrawl,
@@ -103,11 +105,35 @@ def enforce_rate_limit(
 
 
 def _mask_phone(phone: str) -> str:
-    """Mask phone numbers before returning proposal history publicly (LGPD/PII guard)."""
-    digits = (phone or "").strip()
+    """Mask phone numbers before storing or returning proposal history publicly (LGPD/PII guard)."""
+    raw = (phone or "").strip()
+    if not raw:
+        return ""
+    if "*" in raw:
+        return raw
+    digits = "".join(ch for ch in raw if ch.isdigit())
     if len(digits) <= 4:
         return ""
     return f"{digits[:4]}*****{digits[-2:]}"
+
+
+def enforce_admin_access(request: Request) -> None:
+    """Enforce administrative authentication on write/delete routes when ADMIN_API_KEY is configured."""
+    expected_key = settings.admin_api_key
+    if not expected_key:
+        return
+
+    provided_key = (request.headers.get("X-Admin-Api-Key") or "").strip()
+    if not provided_key:
+        auth_header = (request.headers.get("Authorization") or "").strip()
+        if auth_header.lower().startswith("bearer "):
+            provided_key = auth_header[7:].strip()
+
+    if not provided_key or not hmac.compare_digest(provided_key, expected_key):
+        raise HTTPException(
+            status_code=401,
+            detail="Credenciais administrativas ausentes ou inválidas para modificar ou excluir registros.",
+        )
 
 
 @app.middleware("http")
@@ -264,6 +290,9 @@ async def match_organization(request: Request, payload: MatchRequest) -> dict[st
             detail="Para receber alertas por SMS/WhatsApp, marque o consentimento explícito de tratamento do telefone conforme a LGPD.",
         )
 
+    # SEC-03: Fail-fast Brazilian DDD phone validation BEFORE calling Gemini AI
+    normalized_phone = _normalize_br_phone(clean_phone) if clean_phone else ""
+
     try:
         grants = list_grants()
     except Exception as exc:
@@ -285,11 +314,13 @@ async def match_organization(request: Request, payload: MatchRequest) -> dict[st
     )
 
     notification = await send_nvoip_alert(
-        phone=clean_phone,
+        phone=normalized_phone,
         grant_title=selected_grant["title"],
         match_score=match_result["match_score"],
         funding_amount=selected_grant["funding_amount"],
     )
+    masked_phone = _mask_phone(notification.get("phone", ""))
+    notification["phone"] = masked_phone
 
     analysis_meta = {
         "match_reasoning_pt": match_result.get("match_reasoning_pt", ""),
@@ -312,7 +343,7 @@ async def match_organization(request: Request, payload: MatchRequest) -> dict[st
                 "generated_proposal_pt": str(match_result.get("generated_proposal_pt") or ""),
                 "proposal_status": "draft",
                 "analysis_json": json.dumps(analysis_meta, ensure_ascii=False),
-                "phone_notified": notification["phone"],
+                "phone_notified": masked_phone,
                 "notification_status": notification["status"],
             }
         )
@@ -360,6 +391,7 @@ async def get_proposals(limit: int = 10) -> dict[str, Any]:
 async def edit_proposal(request: Request, proposal_id: int, payload: UpdateProposalRequest) -> dict[str, Any]:
     """Update a saved proposal's text (EN/PT), organization_name, or workflow status."""
     enforce_rate_limit(request, bucket="update-proposal", max_requests=30, window_seconds=60)
+    enforce_admin_access(request)
     updates = payload.model_dump(exclude_none=True)
     if "proposal_status" in updates and updates["proposal_status"] not in (
         "draft",
@@ -385,6 +417,7 @@ async def edit_proposal(request: Request, proposal_id: int, payload: UpdatePropo
 async def edit_grant(request: Request, grant_id: int, payload: UpdateGrantRequest) -> dict[str, Any]:
     """Update or re-verify an opportunity in the grants radar."""
     enforce_rate_limit(request, bucket="update-grant", max_requests=20, window_seconds=60)
+    enforce_admin_access(request)
     updates = payload.model_dump(exclude_none=True)
     if "source_url" in updates and updates["source_url"]:
         updates["source_url"] = validate_public_url(updates["source_url"])
@@ -405,6 +438,7 @@ async def edit_grant(request: Request, grant_id: int, payload: UpdateGrantReques
 async def remove_proposal(request: Request, proposal_id: int) -> dict[str, Any]:
     """Delete a saved proposal by ID from Neon PostgreSQL / local fallback."""
     enforce_rate_limit(request, bucket="delete-proposal", max_requests=20, window_seconds=60)
+    enforce_admin_access(request)
     try:
         deleted = delete_proposal(proposal_id)
     except Exception as exc:
@@ -421,6 +455,7 @@ async def remove_proposal(request: Request, proposal_id: int) -> dict[str, Any]:
 async def remove_grant(request: Request, grant_id: int) -> dict[str, Any]:
     """Delete a custom user-added grant (id > 6), protecting the 6 seed grants."""
     enforce_rate_limit(request, bucket="delete-grant", max_requests=20, window_seconds=60)
+    enforce_admin_access(request)
     if grant_id <= 6:
         raise HTTPException(
             status_code=400,

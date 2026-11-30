@@ -417,6 +417,110 @@ Source URL: {source_url}
     }
 
 
+def _parse_usd_budget_from_profile(text: str) -> float | None:
+    """Extract estimated project budget in USD from user diagnosis profile (converting R$, EUR, GBP)."""
+    lower = text.lower()
+    # Look for explicit currency patterns near budget mentions
+    patterns = [
+        (r"(?:usd|us\$|\$)\s*(\d{1,3}(?:[.,]\d{3})+|\d+)(?:\s*(mil|k))?", 1.0),
+        (r"(?:€|eur)\s*(\d{1,3}(?:[.,]\d{3})+|\d+)(?:\s*(mil|k))?", 1.08),
+        (r"(?:£|gbp)\s*(\d{1,3}(?:[.,]\d{3})+|\d+)(?:\s*(mil|k))?", 1.26),
+        (r"(?:r\$|brl)\s*(\d{1,3}(?:[.,]\d{3})+|\d+)(?:\s*(mil|k))?", 0.20),
+    ]
+    for pat, rate in patterns:
+        m = re.search(pat, lower)
+        if m:
+            raw_num = m.group(1).replace(",", "").replace(".", "")
+            try:
+                val = float(raw_num)
+                if m.group(2):
+                    val *= 1000.0
+                return val * rate
+            except ValueError:
+                continue
+    return None
+
+
+def _parse_grant_funding_bounds_usd(funding_amount: str) -> tuple[float | None, float | None]:
+    """Parse approximate (min_usd, max_usd) bounds from a grant's funding_amount string."""
+    raw = (funding_amount or "").lower()
+    if "billion" in raw or "varies" in raw:
+        return (None, None)
+    rate = 1.0
+    if "€" in raw or "eur" in raw:
+        rate = 1.08
+    elif "£" in raw or "gbp" in raw:
+        rate = 1.26
+
+    # Match numbers like 5,000 or 1,500,000
+    nums: list[float] = []
+    for token in re.findall(r"\d{1,3}(?:,\d{3})+|\d{4,}", raw):
+        try:
+            nums.append(float(token.replace(",", "")) * rate)
+        except ValueError:
+            continue
+    if not nums:
+        return (None, None)
+    if "up to" in raw or "até" in raw or len(nums) == 1:
+        return (0.0, max(nums))
+    return (min(nums), max(nums))
+
+
+def _evaluate_budget_fit(profile_text: str, grant_funding_amount: str) -> tuple[int, str, bool]:
+    """Return (score_out_of_15, justification_pt, is_compatible) comparing applicant budget vs grant range."""
+    org_usd = _parse_usd_budget_from_profile(profile_text)
+    min_usd, max_usd = _parse_grant_funding_bounds_usd(grant_funding_amount)
+    has_any_budget_word = any(
+        t in profile_text.lower() for t in ["orçamento", "r$", "us$", "usd", "mil", "valor", "reais", "dólares"]
+    )
+
+    if org_usd is None:
+        if has_any_budget_word:
+            return (
+                12,
+                f"Referência financeira identificada e compatível com a janela do edital ({grant_funding_amount}).",
+                True,
+            )
+        return (
+            9,
+            "Orçamento estimado não detalhado no diagnóstico; requer confirmação na planilha financeira.",
+            True,
+        )
+
+    if min_usd is not None and org_usd < min_usd * 0.65:
+        return (
+            3,
+            (
+                f"Orçamento estimado (~US$ {int(org_usd):,}) está significativamente abaixo do piso mínimo "
+                f"do edital ({grant_funding_amount})."
+            ),
+            False,
+        )
+
+    if max_usd is not None and org_usd > max_usd * 1.5:
+        return (
+            5,
+            (
+                f"Orçamento estimado (~US$ {int(org_usd):,}) excede o teto máximo habitual "
+                f"do edital ({grant_funding_amount})."
+            ),
+            False,
+        )
+
+    if (min_usd is None or org_usd >= min_usd) and (max_usd is None or org_usd <= max_usd):
+        return (
+            15,
+            f"Orçamento estimado (~US$ {int(org_usd):,}) enquadra-se integralmente na faixa do edital ({grant_funding_amount}).",
+            True,
+        )
+
+    return (
+        11,
+        f"Orçamento estimado (~US$ {int(org_usd):,}) próximo da faixa de referência do edital ({grant_funding_amount}).",
+        True,
+    )
+
+
 def _build_explainable_analysis(
     ong_profile: str,
     selected_grant: dict[str, Any],
@@ -450,11 +554,16 @@ def _build_explainable_analysis(
         org_score += 5
     if any(t in profile_lower for t in ["brasil", "ba", "am", "pa", "sp", "rj", "mg", "pe", "ce", "ma", "mt", "salvador", "amazônia", "município"]):
         org_score += 3
-    org_score = min(24, org_score)
+    if "green climate fund" in grant_text or "gcf" in grant_text:
+        if "entidade acreditada" not in profile_lower and "accredited" not in profile_lower:
+            org_score = max(10, org_score - 8)
+    org_score = min(25, org_score)
 
     # 3. Budget & Scale Fit (0..15)
     has_budget_info = any(t in profile_lower for t in ["orçamento", "r$", "us$", "usd", "mil", "valor", "reais", "dólares"])
-    budget_score = 13 if has_budget_info else 9
+    budget_score, budget_justification, budget_is_compatible = _evaluate_budget_fit(
+        ong_profile, str(selected_grant.get("funding_amount", ""))
+    )
 
     # 4. Community Impact & Beneficiaries (0..15)
     has_beneficiaries = bool(re.search(r"\b\d+\s*(famílias|pessoas|produtores|mulheres|jovens|catadores|pescadores|beneficiários|hectares)\b", profile_lower))
@@ -484,11 +593,7 @@ def _build_explainable_analysis(
             "label": "Adequação Orçamentária",
             "score": budget_score,
             "max_score": 15,
-            "justification": (
-                f"Escopo financeiro compatível com a faixa do edital ({selected_grant.get('funding_amount', 'variável')})."
-                if has_budget_info
-                else "Orçamento estimado não detalhado no diagnóstico; requer confirmação na planilha financeira."
-            ),
+            "justification": budget_justification,
         },
         {
             "criterion": "community_impact",
@@ -556,7 +661,9 @@ def _build_explainable_analysis(
         default_met.append("Identificação clara de beneficiários diretos e impacto territorial.")
 
     default_unmet = []
-    if not has_budget_info:
+    if not budget_is_compatible:
+        default_unmet.append(budget_justification)
+    elif not has_budget_info:
         default_unmet.append("Orçamento estimado do projeto não foi especificado para confronto exato com o teto do edital.")
     if not has_experience:
         default_unmet.append("Histórico prévio da organização na gestão de recursos ou parcerias não foi detalhado.")
@@ -618,29 +725,23 @@ def _build_explainable_analysis(
 
 
 def _heuristic_fallback_match(ong_profile: str, grants: list[dict[str, Any]]) -> dict[str, Any]:
-    """Deterministic fallback when Gemini is unavailable in local offline testing."""
-    profile_lower = ong_profile.lower()
-    best_grant = grants[0]
-    best_raw = -1
+    """Deterministic fallback when Gemini is unavailable in local offline testing.
 
-    keyword_groups = [
-        (["mangue", "costeir", "pesca", "marisqueira", "mar", "oceano", "bahia"], ["greengrants", "blue action"]),
-        (["recicla", "catador", "resíduo", "lixo", "circular", "urbano"], ["undp", "small grants"]),
-        (["amazôn", "floresta", "agroflorest", "indígena", "desmatamento", "bioeconomia"], ["rainforest", "climate justice"]),
-        (["espécie", "fauna", "flora", "mata atlântica", "nascente", "conservação"], ["rufford", "rainforest"]),
-    ]
+    Evaluates all candidate grants using the 5 explainable criteria (including budget fit)
+    so it never recommends a €200k+ floor grant for a small US$ 20k community project.
+    """
+    best_grant = grants[0]
+    best_explainable: dict[str, Any] | None = None
+    best_score = -1
 
     for grant in grants:
-        haystack = f"{grant['title']} {grant['organization']} {grant['description']}".lower()
-        pts = 0
-        for pt_keys, donor_keys in keyword_groups:
-            if any(k in profile_lower for k in pt_keys) and any(d in haystack for d in donor_keys):
-                pts += 20
-        if pts > best_raw:
-            best_raw = pts
+        candidate_eval = _build_explainable_analysis(ong_profile, grant, grants)
+        if candidate_eval["match_score"] > best_score:
+            best_score = candidate_eval["match_score"]
             best_grant = grant
+            best_explainable = candidate_eval
 
-    explainable = _build_explainable_analysis(ong_profile, best_grant, grants)
+    explainable = best_explainable or _build_explainable_analysis(ong_profile, best_grant, grants)
 
     proposal_en = f"""# PROJECT CONCEPT NOTE
 **Target Fund:** {best_grant['title']} ({best_grant['organization']})

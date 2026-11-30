@@ -118,7 +118,7 @@ SEED_GRANTS = [
         "eligibility_notes": (
             "Pesquisadores de campo, conservacionistas em início de carreira e líderes de projetos "
             "comunitários em países em desenvolvimento (incluindo todos os biomas brasileiros). "
-            "Exige trabalho prático de conservação in situ, duração mínima de 12 meses e3 referências independentes."
+            "Exige trabalho prático de conservação in situ, duração mínima de 12 meses e 3 referências independentes."
         ),
         "description": (
             "Small grants for early-stage and community-based nature conservation projects "
