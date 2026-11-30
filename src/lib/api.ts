@@ -10,6 +10,10 @@ import {
   MatchRequestSchema,
   MatchResponseSchema,
   ProposalsListResponseSchema,
+  UpdateGrantInputSchema,
+  UpdateGrantResponseSchema,
+  UpdateProposalInputSchema,
+  UpdateProposalResponseSchema,
   type DeleteGrantResponse,
   type DeleteProposalResponse,
   type GrantsListResponse,
@@ -19,6 +23,10 @@ import {
   type MatchRequest,
   type MatchResponse,
   type ProposalsListResponse,
+  type UpdateGrantInput,
+  type UpdateGrantResponse,
+  type UpdateProposalInput,
+  type UpdateProposalResponse,
 } from "./schemas";
 
 export const API_BASE_URL = (
@@ -201,6 +209,21 @@ export async function ingestGrantUrl(
   });
 }
 
+export async function updateGrant(
+  grantId: number,
+  input: UpdateGrantInput,
+  options?: { timeoutMs?: number; signal?: AbortSignal },
+): Promise<UpdateGrantResponse> {
+  const validatedInput = UpdateGrantInputSchema.parse(input);
+  return requestJson(`/api/grants/${Math.trunc(grantId)}`, {
+    method: "PUT",
+    body: validatedInput,
+    schema: UpdateGrantResponseSchema,
+    timeoutMs: options?.timeoutMs,
+    signal: options?.signal,
+  });
+}
+
 export async function matchOrganization(
   input: MatchRequest,
   options?: { timeoutMs?: number; signal?: AbortSignal },
@@ -223,6 +246,21 @@ export async function getProposals(
   return requestJson(`/api/proposals?limit=${safeLimit}`, {
     method: "GET",
     schema: ProposalsListResponseSchema,
+    timeoutMs: options?.timeoutMs,
+    signal: options?.signal,
+  });
+}
+
+export async function updateProposal(
+  proposalId: number,
+  input: UpdateProposalInput,
+  options?: { timeoutMs?: number; signal?: AbortSignal },
+): Promise<UpdateProposalResponse> {
+  const validatedInput = UpdateProposalInputSchema.parse(input);
+  return requestJson(`/api/proposals/${Math.trunc(proposalId)}`, {
+    method: "PATCH",
+    body: validatedInput,
+    schema: UpdateProposalResponseSchema,
     timeoutMs: options?.timeoutMs,
     signal: options?.signal,
   });

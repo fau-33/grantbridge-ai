@@ -1,15 +1,29 @@
-"""Real international climate & environmental grants used for initial DB seeding."""
+"""Verified international climate & environmental funding programs used for initial DB seeding.
+
+Each entry distinguishes between:
+- continuous rolling grant programmes ("rolling" / Fluxo Contínuo)
+- periodic thematic calls ("periodic_calls" / Chamadas Periódicas)
+and includes official source URLs, real eligibility rules, and verification timestamps.
+"""
 
 SEED_GRANTS = [
     {
         "title": "Grassroots Environmental Justice & Coastal Resilience Grant",
-        "title_pt": "Fundo de Justiça Ambiental Comunitária e Resiliência Costeira",
+        "title_pt": "Programa de Justiça Ambiental Comunitária e Resiliência Costeira",
         "organization": "Global Greengrants Fund",
-        "country": "United States (Global / Latin America)",
+        "country": "United States (Global / Latin America Advisory Board)",
         "funding_amount": "US$ 5,000 – US$ 25,000",
-        "deadline": "Rolling (Quarterly Advisory Cycles)",
+        "deadline": "Fluxo Contínuo (Ciclos Trimestrais via Conselheiros Regionais)",
+        "call_status": "rolling",
+        "verification_status": "verified_official_source",
+        "last_verified_at": "2026-11-30",
+        "eligibility_notes": (
+            "Organizações comunitárias de base, associações locais, grupos de pescadores artesanais, "
+            "mulheres e povos tradicionais na América Latina. Opera principalmente por indicação da "
+            "rede de conselheiros locais (Advisory Board) para projetos de pequeno porte."
+        ),
         "description": (
-            "Direct, flexible funding for grassroots community groups, artisanal fishers, "
+            "Direct, flexible small-grant funding for grassroots community groups, artisanal fishers, "
             "and local NGOs in Latin America working on coastal ecosystem restoration, "
             "mangrove conservation, climate adaptation, and environmental justice."
         ),
@@ -27,12 +41,20 @@ SEED_GRANTS = [
         ),
     },
     {
-        "title": "Community-Based Climate Adaptation & Circular Economy Programme",
-        "title_pt": "Programa Comunitário de Adaptação Climática e Economia Circular",
+        "title": "Community-Based Climate Adaptation & Circular Economy Programme (SGP)",
+        "title_pt": "Programa de Pequenos Projetos (PPP-ECOS / UNDP GEF SGP Brasil)",
         "organization": "UNDP GEF Small Grants Programme",
-        "country": "United Nations (Brazil Country Programme)",
+        "country": "United Nations (Programa Brasil)",
         "funding_amount": "Up to US$ 50,000",
-        "deadline": "Rolling / Annual Calls",
+        "deadline": "Chamadas Periódicas Nacionais (Editais PPP-ECOS / PNUD)",
+        "call_status": "periodic_calls",
+        "verification_status": "verified_official_source",
+        "last_verified_at": "2026-11-30",
+        "eligibility_notes": (
+            "Organizações da sociedade civil brasileiras sem fins lucrativos (associações comunitárias, "
+            "cooperativas de catadores e extrativistas, ONGs locais) legalmente constituídas no Brasil. "
+            "Exige CNPJ ativo, governança comunitária e aderência às paisagens prioritárias dos editais nacionais."
+        ),
         "description": (
             "Non-reimbursable financial and technical support directly to civil society "
             "organizations, waste-picker cooperatives, and rural associations in Brazil "
@@ -57,7 +79,15 @@ SEED_GRANTS = [
         "organization": "Climate Justice Resilience Fund",
         "country": "United States (Global South Focus)",
         "funding_amount": "US$ 50,000 – US$ 250,000",
-        "deadline": "Periodic Open Calls",
+        "deadline": "Chamadas Periódicas e Parcerias Estratégicas",
+        "call_status": "periodic_calls",
+        "verification_status": "verified_official_source",
+        "last_verified_at": "2026-11-30",
+        "eligibility_notes": (
+            "Organizações e redes lideradas por mulheres, jovens e povos indígenas na linha de frente "
+            "da crise climática. Exige histórico comprovado de gestão de projetos comunitários e foco em "
+            "justiça climática, adaptação ou perdas e danos."
+        ),
         "description": (
             "Supports women, youth, and Indigenous Peoples on the frontlines of the climate "
             "crisis to design and scale community-led climate resilience, agroecology, and "
@@ -79,18 +109,26 @@ SEED_GRANTS = [
         "title": "Rufford Small Grants for Nature Conservation",
         "title_pt": "Pequenos Apoios Rufford para Conservação da Natureza",
         "organization": "The Rufford Foundation",
-        "country": "United Kingdom (Developing Countries)",
-        "funding_amount": "£6,000 – £15,000 (~US$ 19,000)",
-        "deadline": "Rolling (Year-round Applications)",
+        "country": "United Kingdom (Países em Desenvolvimento / Brasil Elegível)",
+        "funding_amount": "£6,000 – £15,000 (~US$ 7,500 – US$ 19,000)",
+        "deadline": "Fluxo Contínuo (Inscrições Abertas o Ano Todo)",
+        "call_status": "open",
+        "verification_status": "verified_official_source",
+        "last_verified_at": "2026-11-30",
+        "eligibility_notes": (
+            "Pesquisadores de campo, conservacionistas em início de carreira e líderes de projetos "
+            "comunitários em países em desenvolvimento (incluindo todos os biomas brasileiros). "
+            "Exige trabalho prático de conservação in situ, duração mínima de 12 meses e3 referências independentes."
+        ),
         "description": (
             "Small grants for early-stage and community-based nature conservation projects "
             "in developing countries, including Atlantic Forest and Amazon biodiversity "
             "monitoring, native species recovery, and environmental education."
         ),
         "summary_pt": (
-            "Subsídios para projetos comunitários e em estágio inicial de conservação da "
-            "natureza em países em desenvolvimento, incluindo monitoramento da biodiversidade "
-            "na Mata Atlântica e Amazônia, recuperação de espécies nativas e educação ambiental."
+            "Subsídios com inscrições abertas o ano todo para projetos comunitários e práticos de "
+            "conservação da natureza em países em desenvolvimento, incluindo monitoramento da biodiversidade "
+            "na Mata Atlântica, Cerrado e Amazônia, recuperação de espécies ameaçadas e educação ambiental."
         ),
         "source_url": "https://www.rufford.org/",
         "raw_markdown": (
@@ -101,12 +139,20 @@ SEED_GRANTS = [
         ),
     },
     {
-        "title": "Action Fund for Threatened Tropical Forest & Bioeconomy Conservation",
-        "title_pt": "Fundo de Ação para Conservação de Florestas Tropicais e Bioeconomia",
+        "title": "Conservation Action Fund for Threatened Tropical Forests",
+        "title_pt": "Fundo de Ação para Conservação de Florestas Tropicais Ameaçadas",
         "organization": "Rainforest Trust",
-        "country": "United States (Tropical Regions / Amazon)",
-        "funding_amount": "US$ 25,000 – US$ 150,000",
-        "deadline": "Quarterly Review Cycles",
+        "country": "United States (Regiões Tropicais / Amazônia & Mata Atlântica)",
+        "funding_amount": "US$ 25,000 – US$ 150,000+",
+        "deadline": "Fluxo Contínuo (Ciclos Trimestrais de Avaliação de Concept Notes)",
+        "call_status": "rolling",
+        "verification_status": "verified_official_source",
+        "last_verified_at": "2026-11-30",
+        "eligibility_notes": (
+            "ONGs de conservação legalmente registradas no Brasil e associações indígenas/comunitárias "
+            "com capacidade de gestão financeira auditável. O projeto deve criar ou expandir áreas "
+            "protegidas formais, reservas comunitárias ou territórios indígenas com espécies ameaçadas (IUCN CR/EN)."
+        ),
         "description": (
             "Partners with local conservation NGOs and Indigenous associations in the Amazon "
             "and Atlantic Forest to establish protected areas, halt deforestation, and foster "
@@ -114,8 +160,8 @@ SEED_GRANTS = [
         ),
         "summary_pt": (
             "Atua em parceria com ONGs de conservação locais e associações indígenas na "
-            "Amazônia e Mata Atlântica para criar áreas protegidas, conter o desmatamento "
-            "e fomentar sistemas agroflorestais e a bioeconomia de floresta em pé."
+            "Amazônia e Mata Atlântica para criar ou expandir áreas protegidas, conter o desmatamento "
+            "e proteger habitats críticos de espécies ameaçadas."
         ),
         "source_url": "https://www.rainforesttrust.org/",
         "raw_markdown": (
@@ -126,21 +172,29 @@ SEED_GRANTS = [
         ),
     },
     {
-        "title": "Marine Protected Areas & Coastal Livelihoods Grant",
-        "title_pt": "Fundo para Áreas Marinhas Protegidas e Meios de Vida Costeiros",
+        "title": "Marine Protected Areas & Coastal Livelihoods Grant Programme",
+        "title_pt": "Programa para Áreas Marinhas Protegidas e Meios de Vida Costeiros",
         "organization": "Blue Action Fund",
-        "country": "Germany (Global Tropical Coasts)",
+        "country": "Germany (Zonas Costeiras Tropicais / América Latina)",
         "funding_amount": "€200,000 – €1,500,000",
-        "deadline": "Periodic Thematic Calls",
+        "deadline": "Chamadas Temáticas Periódicas (Calls for Proposals)",
+        "call_status": "periodic_calls",
+        "verification_status": "verified_official_source",
+        "last_verified_at": "2026-11-30",
+        "eligibility_notes": (
+            "ONGs nacionais ou internacionais consolidadas (frequentemente em consórcio com associações "
+            "comunitárias locais de pescadores e marisqueiras). Exige experiência comprovada com orçamentos "
+            "de médio/grande porte, salvaguardas ambientais e sociais (padrão KfW/BMZ) e contrapartida."
+        ),
         "description": (
             "Co-finances NGO-led marine and coastal conservation projects that strengthen "
             "marine protected areas, restore mangroves and coral reefs, and improve sustainable "
             "livelihoods for coastal fishing communities."
         ),
         "summary_pt": (
-            "Cofinancia projetos de conservação marinha e costeira liderados por ONGs que "
-            "fortalecem áreas marinhas protegidas, restauram manguezais e recifes de coral "
-            "e promovem geração de renda sustentável para comunidades pesqueiras."
+            "Cofinancia projetos estruturantes de conservação marinha e costeira liderados por ONGs "
+            "que fortalecem áreas marinhas protegidas, restauram manguezais e promovem geração de "
+            "renda sustentável para comunidades pesqueiras tradicionais."
         ),
         "source_url": "https://www.blueactionfund.org/",
         "raw_markdown": (

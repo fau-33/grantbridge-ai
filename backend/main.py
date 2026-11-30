@@ -7,6 +7,7 @@ grants using Neon PostgreSQL, Firecrawl v2, Google Gemini 2.5 Flash, and Nvoip v
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from collections import defaultdict, deque
@@ -28,6 +29,8 @@ from db import (
     insert_proposal,
     list_grants,
     list_proposals,
+    update_grant,
+    update_proposal,
 )
 from services import (
     ServiceError,
@@ -68,7 +71,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Accept"],
 )
 
@@ -133,17 +136,53 @@ class IngestUrlRequest(BaseModel):
     url: str = Field(..., min_length=8, max_length=2048, description="URL pública do edital internacional")
 
 
+class UpdateGrantRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=240)
+    title_pt: str | None = Field(default=None, max_length=240)
+    organization: str | None = Field(default=None, max_length=180)
+    country: str | None = Field(default=None, max_length=120)
+    funding_amount: str | None = Field(default=None, max_length=120)
+    deadline: str | None = Field(default=None, max_length=120)
+    call_status: str | None = Field(default=None, max_length=40)
+    verification_status: str | None = Field(default=None, max_length=60)
+    last_verified_at: str | None = Field(default=None, max_length=40)
+    eligibility_notes: str | None = Field(default=None, max_length=800)
+    description: str | None = Field(default=None, max_length=1600)
+    summary_pt: str | None = Field(default=None, max_length=1600)
+    source_url: str | None = Field(default=None, max_length=2048)
+
+
 class MatchRequest(BaseModel):
+    organization_name: str | None = Field(
+        default="",
+        max_length=180,
+        description="Nome opcional da ONG, cooperativa ou associação brasileira",
+    )
     ong_profile: str = Field(
         ...,
         min_length=15,
         max_length=4000,
-        description="Descrição do projeto ou organização ambiental brasileira",
+        description="Descrição consolidada do diagnóstico da organização e do projeto ambiental",
     )
     whatsapp_phone: str | None = Field(
         default="",
         max_length=30,
         description="Telefone/WhatsApp opcional com DDD para alerta via Nvoip v3",
+    )
+    lgpd_consent: bool = Field(
+        default=False,
+        description="Consentimento explícito LGPD para envio de alerta ao telefone informado",
+    )
+
+
+class UpdateProposalRequest(BaseModel):
+    organization_name: str | None = Field(default=None, max_length=180)
+    generated_proposal_en: str | None = Field(default=None, min_length=20, max_length=40000)
+    generated_proposal_pt: str | None = Field(default=None, max_length=40000)
+    proposal_status: str | None = Field(
+        default=None,
+        max_length=40,
+        description="Status da proposta: draft, community_review, ready_to_submit",
     )
 
 
@@ -216,8 +255,15 @@ async def ingest_grant_url(request: Request, payload: IngestUrlRequest) -> dict[
 
 @app.post("/api/match")
 async def match_organization(request: Request, payload: MatchRequest) -> dict[str, Any]:
-    """Match a Brazilian NGO profile to the best grant, draft an English Concept Note, and alert via Nvoip."""
+    """Match a Brazilian NGO profile to the best grant, draft a 14-section English/PT Concept Note, and alert via Nvoip."""
     enforce_rate_limit(request, bucket="match", max_requests=10, window_seconds=60)
+    clean_phone = (payload.whatsapp_phone or "").strip()
+    if clean_phone and not payload.lgpd_consent:
+        raise HTTPException(
+            status_code=422,
+            detail="Para receber alertas por SMS/WhatsApp, marque o consentimento explícito de tratamento do telefone conforme a LGPD.",
+        )
+
     try:
         grants = list_grants()
     except Exception as exc:
@@ -227,26 +273,45 @@ async def match_organization(request: Request, payload: MatchRequest) -> dict[st
     if not grants:
         raise HTTPException(status_code=404, detail="Nenhum edital cadastrado no momento.")
 
-    match_result = match_and_draft_proposal(payload.ong_profile.strip(), grants)
+    org_name = (payload.organization_name or "").strip()
+    full_profile = payload.ong_profile.strip()
+    if org_name and org_name.lower() not in full_profile.lower():
+        full_profile = f"Organização: {org_name}\n{full_profile}"
+
+    match_result = match_and_draft_proposal(full_profile, grants)
     selected_grant = next(
         (g for g in grants if g["id"] == match_result["grant_id"]),
         grants[0],
     )
 
     notification = await send_nvoip_alert(
-        phone=(payload.whatsapp_phone or "").strip(),
+        phone=clean_phone,
         grant_title=selected_grant["title"],
         match_score=match_result["match_score"],
         funding_amount=selected_grant["funding_amount"],
     )
 
+    analysis_meta = {
+        "match_reasoning_pt": match_result.get("match_reasoning_pt", ""),
+        "score_breakdown": match_result.get("score_breakdown", []),
+        "met_requirements": match_result.get("met_requirements", []),
+        "unmet_requirements": match_result.get("unmet_requirements", []),
+        "missing_information": match_result.get("missing_information", []),
+        "ineligibility_risks": match_result.get("ineligibility_risks", []),
+        "alternative_grants": match_result.get("alternative_grants", []),
+    }
+
     try:
         saved_proposal = insert_proposal(
             {
+                "organization_name": org_name,
                 "ong_profile": payload.ong_profile.strip(),
                 "grant_id": selected_grant["id"],
                 "match_score": match_result["match_score"],
                 "generated_proposal_en": match_result["generated_proposal_en"],
+                "generated_proposal_pt": str(match_result.get("generated_proposal_pt") or ""),
+                "proposal_status": "draft",
+                "analysis_json": json.dumps(analysis_meta, ensure_ascii=False),
                 "phone_notified": notification["phone"],
                 "notification_status": notification["status"],
             }
@@ -257,8 +322,16 @@ async def match_organization(request: Request, payload: MatchRequest) -> dict[st
 
     return {
         "proposal_id": saved_proposal["id"],
+        "organization_name": org_name,
+        "proposal_status": saved_proposal.get("proposal_status", "draft"),
         "match_score": match_result["match_score"],
         "match_reasoning_pt": match_result["match_reasoning_pt"],
+        "score_breakdown": analysis_meta["score_breakdown"],
+        "met_requirements": analysis_meta["met_requirements"],
+        "unmet_requirements": analysis_meta["unmet_requirements"],
+        "missing_information": analysis_meta["missing_information"],
+        "ineligibility_risks": analysis_meta["ineligibility_risks"],
+        "alternative_grants": analysis_meta["alternative_grants"],
         "ai_mode": match_result["ai_mode"],
         "matched_grant": selected_grant,
         "generated_proposal_en": match_result["generated_proposal_en"],
@@ -281,6 +354,51 @@ async def get_proposals(limit: int = 10) -> dict[str, Any]:
         for proposal in proposals
     ]
     return {"count": len(sanitized), "proposals": sanitized}
+
+
+@app.patch("/api/proposals/{proposal_id}")
+async def edit_proposal(request: Request, proposal_id: int, payload: UpdateProposalRequest) -> dict[str, Any]:
+    """Update a saved proposal's text (EN/PT), organization_name, or workflow status."""
+    enforce_rate_limit(request, bucket="update-proposal", max_requests=30, window_seconds=60)
+    updates = payload.model_dump(exclude_none=True)
+    if "proposal_status" in updates and updates["proposal_status"] not in (
+        "draft",
+        "community_review",
+        "ready_to_submit",
+    ):
+        raise HTTPException(status_code=422, detail="Status de proposta inválido.")
+
+    try:
+        updated = update_proposal(proposal_id, updates)
+    except Exception as exc:
+        logger.exception("Failed to update proposal %s.", proposal_id)
+        raise HTTPException(status_code=500, detail="Erro ao atualizar proposta no banco de dados.") from exc
+
+    if not updated:
+        raise HTTPException(status_code=404, detail="Proposta não encontrada.")
+
+    updated["phone_notified"] = _mask_phone(str(updated.get("phone_notified") or ""))
+    return {"proposal": updated}
+
+
+@app.put("/api/grants/{grant_id}")
+async def edit_grant(request: Request, grant_id: int, payload: UpdateGrantRequest) -> dict[str, Any]:
+    """Update or re-verify an opportunity in the grants radar."""
+    enforce_rate_limit(request, bucket="update-grant", max_requests=20, window_seconds=60)
+    updates = payload.model_dump(exclude_none=True)
+    if "source_url" in updates and updates["source_url"]:
+        updates["source_url"] = validate_public_url(updates["source_url"])
+
+    try:
+        updated = update_grant(grant_id, updates)
+    except Exception as exc:
+        logger.exception("Failed to update grant %s.", grant_id)
+        raise HTTPException(status_code=500, detail="Erro ao atualizar edital no banco de dados.") from exc
+
+    if not updated:
+        raise HTTPException(status_code=404, detail="Edital não encontrado.")
+
+    return {"grant": updated}
 
 
 @app.delete("/api/proposals/{proposal_id}")

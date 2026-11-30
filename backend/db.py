@@ -83,6 +83,10 @@ def init_db() -> dict[str, Any]:
                         country TEXT NOT NULL,
                         funding_amount TEXT NOT NULL,
                         deadline TEXT NOT NULL,
+                        call_status TEXT NOT NULL DEFAULT 'rolling',
+                        verification_status TEXT NOT NULL DEFAULT 'verified_official_source',
+                        last_verified_at TEXT NOT NULL DEFAULT '',
+                        eligibility_notes TEXT NOT NULL DEFAULT '',
                         description TEXT NOT NULL,
                         summary_pt TEXT NOT NULL DEFAULT '',
                         source_url TEXT NOT NULL,
@@ -91,26 +95,40 @@ def init_db() -> dict[str, Any]:
                     );
                     """
                 )
-                cur.execute(
-                    "ALTER TABLE grants ADD COLUMN IF NOT EXISTS title_pt TEXT NOT NULL DEFAULT '';"
-                )
-                cur.execute(
-                    "ALTER TABLE grants ADD COLUMN IF NOT EXISTS summary_pt TEXT NOT NULL DEFAULT '';"
-                )
+                for col_ddl in (
+                    "ALTER TABLE grants ADD COLUMN IF NOT EXISTS title_pt TEXT NOT NULL DEFAULT '';",
+                    "ALTER TABLE grants ADD COLUMN IF NOT EXISTS summary_pt TEXT NOT NULL DEFAULT '';",
+                    "ALTER TABLE grants ADD COLUMN IF NOT EXISTS call_status TEXT NOT NULL DEFAULT 'rolling';",
+                    "ALTER TABLE grants ADD COLUMN IF NOT EXISTS verification_status TEXT NOT NULL DEFAULT 'verified_official_source';",
+                    "ALTER TABLE grants ADD COLUMN IF NOT EXISTS last_verified_at TEXT NOT NULL DEFAULT '';",
+                    "ALTER TABLE grants ADD COLUMN IF NOT EXISTS eligibility_notes TEXT NOT NULL DEFAULT '';",
+                ):
+                    cur.execute(col_ddl)
                 cur.execute(
                     """
                     CREATE TABLE IF NOT EXISTS proposals (
                         id SERIAL PRIMARY KEY,
+                        organization_name TEXT NOT NULL DEFAULT '',
                         ong_profile TEXT NOT NULL,
                         grant_id INTEGER REFERENCES grants(id) ON DELETE SET NULL,
                         match_score INTEGER NOT NULL CHECK (match_score >= 0 AND match_score <= 100),
                         generated_proposal_en TEXT NOT NULL,
+                        generated_proposal_pt TEXT NOT NULL DEFAULT '',
+                        proposal_status TEXT NOT NULL DEFAULT 'draft',
+                        analysis_json TEXT NOT NULL DEFAULT '{}',
                         phone_notified TEXT DEFAULT '',
                         notification_status TEXT NOT NULL DEFAULT 'skipped',
                         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                     );
                     """
                 )
+                for prop_ddl in (
+                    "ALTER TABLE proposals ADD COLUMN IF NOT EXISTS organization_name TEXT NOT NULL DEFAULT '';",
+                    "ALTER TABLE proposals ADD COLUMN IF NOT EXISTS generated_proposal_pt TEXT NOT NULL DEFAULT '';",
+                    "ALTER TABLE proposals ADD COLUMN IF NOT EXISTS proposal_status TEXT NOT NULL DEFAULT 'draft';",
+                    "ALTER TABLE proposals ADD COLUMN IF NOT EXISTS analysis_json TEXT NOT NULL DEFAULT '{}';",
+                ):
+                    cur.execute(prop_ddl)
                 cur.execute("SELECT COUNT(*) AS count FROM grants;")
                 row = cur.fetchone()
                 count = row["count"] if row else 0
@@ -121,9 +139,10 @@ def init_db() -> dict[str, Any]:
                             """
                             INSERT INTO grants (
                                 title, title_pt, organization, country, funding_amount,
-                                deadline, description, summary_pt, source_url, raw_markdown
+                                deadline, call_status, verification_status, last_verified_at,
+                                eligibility_notes, description, summary_pt, source_url, raw_markdown
                             )
-                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
                             """,
                             (
                                 g["title"],
@@ -132,6 +151,10 @@ def init_db() -> dict[str, Any]:
                                 g["country"],
                                 g["funding_amount"],
                                 g["deadline"],
+                                g.get("call_status", "rolling"),
+                                g.get("verification_status", "verified_official_source"),
+                                g.get("last_verified_at", "2026-11-30"),
+                                g.get("eligibility_notes", ""),
                                 g["description"],
                                 g.get("summary_pt", ""),
                                 g["source_url"],
@@ -145,15 +168,24 @@ def init_db() -> dict[str, Any]:
                             """
                             UPDATE grants
                             SET source_url = %s,
-                                title_pt = CASE WHEN COALESCE(title_pt, '') = '' THEN %s ELSE title_pt END,
-                                summary_pt = CASE WHEN COALESCE(summary_pt, '') = '' THEN %s ELSE summary_pt END
-                            WHERE title = %s OR organization = %s;
+                                title_pt = %s,
+                                summary_pt = %s,
+                                deadline = %s,
+                                call_status = %s,
+                                verification_status = %s,
+                                last_verified_at = %s,
+                                eligibility_notes = %s
+                            WHERE organization = %s;
                             """,
                             (
                                 g["source_url"],
                                 g.get("title_pt", ""),
                                 g.get("summary_pt", ""),
-                                g["title"],
+                                g["deadline"],
+                                g.get("call_status", "rolling"),
+                                g.get("verification_status", "verified_official_source"),
+                                g.get("last_verified_at", "2026-11-30"),
+                                g.get("eligibility_notes", ""),
                                 g["organization"],
                             ),
                         )
@@ -174,6 +206,10 @@ def init_db() -> dict[str, Any]:
                 country TEXT NOT NULL,
                 funding_amount TEXT NOT NULL,
                 deadline TEXT NOT NULL,
+                call_status TEXT NOT NULL DEFAULT 'rolling',
+                verification_status TEXT NOT NULL DEFAULT 'verified_official_source',
+                last_verified_at TEXT NOT NULL DEFAULT '',
+                eligibility_notes TEXT NOT NULL DEFAULT '',
                 description TEXT NOT NULL,
                 summary_pt TEXT NOT NULL DEFAULT '',
                 source_url TEXT NOT NULL,
@@ -185,24 +221,45 @@ def init_db() -> dict[str, Any]:
         existing_cols = {
             row[1] for row in cur.execute("PRAGMA table_info(grants);").fetchall()
         }
-        if "title_pt" not in existing_cols:
-            cur.execute("ALTER TABLE grants ADD COLUMN title_pt TEXT NOT NULL DEFAULT '';")
-        if "summary_pt" not in existing_cols:
-            cur.execute("ALTER TABLE grants ADD COLUMN summary_pt TEXT NOT NULL DEFAULT '';")
+        for col_name, col_def in (
+            ("title_pt", "TEXT NOT NULL DEFAULT ''"),
+            ("summary_pt", "TEXT NOT NULL DEFAULT ''"),
+            ("call_status", "TEXT NOT NULL DEFAULT 'rolling'"),
+            ("verification_status", "TEXT NOT NULL DEFAULT 'verified_official_source'"),
+            ("last_verified_at", "TEXT NOT NULL DEFAULT ''"),
+            ("eligibility_notes", "TEXT NOT NULL DEFAULT ''"),
+        ):
+            if col_name not in existing_cols:
+                cur.execute(f"ALTER TABLE grants ADD COLUMN {col_name} {col_def};")
         cur.execute(
             """
             CREATE TABLE IF NOT EXISTS proposals (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                organization_name TEXT NOT NULL DEFAULT '',
                 ong_profile TEXT NOT NULL,
                 grant_id INTEGER REFERENCES grants(id) ON DELETE SET NULL,
                 match_score INTEGER NOT NULL,
                 generated_proposal_en TEXT NOT NULL,
+                generated_proposal_pt TEXT NOT NULL DEFAULT '',
+                proposal_status TEXT NOT NULL DEFAULT 'draft',
+                analysis_json TEXT NOT NULL DEFAULT '{}',
                 phone_notified TEXT DEFAULT '',
                 notification_status TEXT NOT NULL DEFAULT 'skipped',
                 created_at TEXT NOT NULL
             );
             """
         )
+        existing_prop_cols = {
+            row[1] for row in cur.execute("PRAGMA table_info(proposals);").fetchall()
+        }
+        for col_name, col_def in (
+            ("organization_name", "TEXT NOT NULL DEFAULT ''"),
+            ("generated_proposal_pt", "TEXT NOT NULL DEFAULT ''"),
+            ("proposal_status", "TEXT NOT NULL DEFAULT 'draft'"),
+            ("analysis_json", "TEXT NOT NULL DEFAULT '{}'"),
+        ):
+            if col_name not in existing_prop_cols:
+                cur.execute(f"ALTER TABLE proposals ADD COLUMN {col_name} {col_def};")
         count = cur.execute("SELECT COUNT(*) FROM grants;").fetchone()[0]
         seeded = 0
         if count == 0:
@@ -212,9 +269,10 @@ def init_db() -> dict[str, Any]:
                     """
                     INSERT INTO grants (
                         title, title_pt, organization, country, funding_amount,
-                        deadline, description, summary_pt, source_url, raw_markdown, created_at
+                        deadline, call_status, verification_status, last_verified_at,
+                        eligibility_notes, description, summary_pt, source_url, raw_markdown, created_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                     """,
                     (
                         g["title"],
@@ -223,6 +281,10 @@ def init_db() -> dict[str, Any]:
                         g["country"],
                         g["funding_amount"],
                         g["deadline"],
+                        g.get("call_status", "rolling"),
+                        g.get("verification_status", "verified_official_source"),
+                        g.get("last_verified_at", "2026-11-30"),
+                        g.get("eligibility_notes", ""),
                         g["description"],
                         g.get("summary_pt", ""),
                         g["source_url"],
@@ -237,15 +299,24 @@ def init_db() -> dict[str, Any]:
                     """
                     UPDATE grants
                     SET source_url = ?,
-                        title_pt = CASE WHEN COALESCE(title_pt, '') = '' THEN ? ELSE title_pt END,
-                        summary_pt = CASE WHEN COALESCE(summary_pt, '') = '' THEN ? ELSE summary_pt END
-                    WHERE title = ? OR organization = ?;
+                        title_pt = ?,
+                        summary_pt = ?,
+                        deadline = ?,
+                        call_status = ?,
+                        verification_status = ?,
+                        last_verified_at = ?,
+                        eligibility_notes = ?
+                    WHERE organization = ?;
                     """,
                     (
                         g["source_url"],
                         g.get("title_pt", ""),
                         g.get("summary_pt", ""),
-                        g["title"],
+                        g["deadline"],
+                        g.get("call_status", "rolling"),
+                        g.get("verification_status", "verified_official_source"),
+                        g.get("last_verified_at", "2026-11-30"),
+                        g.get("eligibility_notes", ""),
                         g["organization"],
                     ),
                 )
@@ -289,7 +360,12 @@ def list_grants() -> list[dict[str, Any]]:
     query = """
         SELECT id, title, COALESCE(title_pt, '') AS title_pt,
                organization, country, funding_amount,
-               deadline, description, COALESCE(summary_pt, '') AS summary_pt,
+               deadline,
+               COALESCE(NULLIF(call_status, ''), 'rolling') AS call_status,
+               COALESCE(NULLIF(verification_status, ''), 'verified_official_source') AS verification_status,
+               COALESCE(NULLIF(last_verified_at, ''), '2026-11-30') AS last_verified_at,
+               COALESCE(eligibility_notes, '') AS eligibility_notes,
+               description, COALESCE(summary_pt, '') AS summary_pt,
                source_url, created_at
         FROM grants
         ORDER BY created_at DESC, id DESC;
@@ -307,6 +383,7 @@ def list_grants() -> list[dict[str, Any]]:
 
 
 def insert_grant(grant: dict[str, Any]) -> dict[str, Any]:
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     if _is_postgres_configured():
         with _pg_connection() as conn:
             with conn.cursor() as cur:
@@ -314,12 +391,18 @@ def insert_grant(grant: dict[str, Any]) -> dict[str, Any]:
                     """
                     INSERT INTO grants (
                         title, title_pt, organization, country, funding_amount,
-                        deadline, description, summary_pt, source_url, raw_markdown
+                        deadline, call_status, verification_status, last_verified_at,
+                        eligibility_notes, description, summary_pt, source_url, raw_markdown
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     RETURNING id, title, COALESCE(title_pt, '') AS title_pt,
                               organization, country, funding_amount,
-                              deadline, description, COALESCE(summary_pt, '') AS summary_pt,
+                              deadline,
+                              COALESCE(NULLIF(call_status, ''), 'rolling') AS call_status,
+                              COALESCE(NULLIF(verification_status, ''), 'firecrawl_extracted') AS verification_status,
+                              COALESCE(NULLIF(last_verified_at, ''), %s) AS last_verified_at,
+                              COALESCE(eligibility_notes, '') AS eligibility_notes,
+                              description, COALESCE(summary_pt, '') AS summary_pt,
                               source_url, created_at;
                     """,
                     (
@@ -329,10 +412,15 @@ def insert_grant(grant: dict[str, Any]) -> dict[str, Any]:
                         grant["country"],
                         grant["funding_amount"],
                         grant["deadline"],
+                        grant.get("call_status", "rolling"),
+                        grant.get("verification_status", "firecrawl_extracted"),
+                        grant.get("last_verified_at", today_str),
+                        grant.get("eligibility_notes", ""),
                         grant["description"],
                         grant.get("summary_pt", ""),
                         grant["source_url"],
                         grant.get("raw_markdown", ""),
+                        today_str,
                     ),
                 )
                 row = cur.fetchone()
@@ -346,9 +434,10 @@ def insert_grant(grant: dict[str, Any]) -> dict[str, Any]:
             """
             INSERT INTO grants (
                 title, title_pt, organization, country, funding_amount,
-                deadline, description, summary_pt, source_url, raw_markdown, created_at
+                deadline, call_status, verification_status, last_verified_at,
+                eligibility_notes, description, summary_pt, source_url, raw_markdown, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """,
             (
                 grant["title"],
@@ -357,6 +446,10 @@ def insert_grant(grant: dict[str, Any]) -> dict[str, Any]:
                 grant["country"],
                 grant["funding_amount"],
                 grant["deadline"],
+                grant.get("call_status", "rolling"),
+                grant.get("verification_status", "firecrawl_extracted"),
+                grant.get("last_verified_at", today_str),
+                grant.get("eligibility_notes", ""),
                 grant["description"],
                 grant.get("summary_pt", ""),
                 grant["source_url"],
@@ -369,13 +462,94 @@ def insert_grant(grant: dict[str, Any]) -> dict[str, Any]:
             """
             SELECT id, title, COALESCE(title_pt, '') AS title_pt,
                    organization, country, funding_amount,
-                   deadline, description, COALESCE(summary_pt, '') AS summary_pt,
+                   deadline,
+                   COALESCE(NULLIF(call_status, ''), 'rolling') AS call_status,
+                   COALESCE(NULLIF(verification_status, ''), 'firecrawl_extracted') AS verification_status,
+                   COALESCE(NULLIF(last_verified_at, ''), ?) AS last_verified_at,
+                   COALESCE(eligibility_notes, '') AS eligibility_notes,
+                   description, COALESCE(summary_pt, '') AS summary_pt,
                    source_url, created_at
             FROM grants WHERE id = ?;
             """,
-            (new_id,),
+            (today_str, new_id),
         ).fetchone()
     return _serialize_row(dict(row))
+
+
+def update_grant(grant_id: int, updates: dict[str, Any]) -> dict[str, Any] | None:
+    """Update an existing grant's fields and refresh last_verified_at."""
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    allowed_fields = (
+        "title",
+        "title_pt",
+        "organization",
+        "country",
+        "funding_amount",
+        "deadline",
+        "call_status",
+        "verification_status",
+        "last_verified_at",
+        "eligibility_notes",
+        "description",
+        "summary_pt",
+        "source_url",
+    )
+    payload = {k: v for k, v in updates.items() if k in allowed_fields and v is not None}
+    if "last_verified_at" not in payload:
+        payload["last_verified_at"] = today_str
+
+    if not payload:
+        return None
+
+    if _is_postgres_configured():
+        set_clauses = ", ".join(f"{col} = %s" for col in payload)
+        values = list(payload.values()) + [grant_id]
+        with _pg_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    UPDATE grants
+                    SET {set_clauses}
+                    WHERE id = %s
+                    RETURNING id, title, COALESCE(title_pt, '') AS title_pt,
+                              organization, country, funding_amount,
+                              deadline,
+                              COALESCE(NULLIF(call_status, ''), 'rolling') AS call_status,
+                              COALESCE(NULLIF(verification_status, ''), 'verified_official_source') AS verification_status,
+                              COALESCE(NULLIF(last_verified_at, ''), '2026-11-30') AS last_verified_at,
+                              COALESCE(eligibility_notes, '') AS eligibility_notes,
+                              description, COALESCE(summary_pt, '') AS summary_pt,
+                              source_url, created_at;
+                    """,
+                    tuple(values),
+                )
+                row = cur.fetchone()
+            conn.commit()
+        return _serialize_row(dict(row)) if row else None
+
+    set_clauses = ", ".join(f"{col} = ?" for col in payload)
+    values = list(payload.values()) + [grant_id]
+    with _sqlite_connection() as conn:
+        cur = conn.cursor()
+        cur.execute(f"UPDATE grants SET {set_clauses} WHERE id = ?;", tuple(values))
+        if cur.rowcount == 0:
+            return None
+        row = cur.execute(
+            """
+            SELECT id, title, COALESCE(title_pt, '') AS title_pt,
+                   organization, country, funding_amount,
+                   deadline,
+                   COALESCE(NULLIF(call_status, ''), 'rolling') AS call_status,
+                   COALESCE(NULLIF(verification_status, ''), 'verified_official_source') AS verification_status,
+                   COALESCE(NULLIF(last_verified_at, ''), '2026-11-30') AS last_verified_at,
+                   COALESCE(eligibility_notes, '') AS eligibility_notes,
+                   description, COALESCE(summary_pt, '') AS summary_pt,
+                   source_url, created_at
+            FROM grants WHERE id = ?;
+            """,
+            (grant_id,),
+        ).fetchone()
+    return _serialize_row(dict(row)) if row else None
 
 
 def delete_grant(grant_id: int) -> bool:
@@ -408,19 +582,29 @@ def insert_proposal(proposal: dict[str, Any]) -> dict[str, Any]:
                 cur.execute(
                     """
                     INSERT INTO proposals (
-                        ong_profile, grant_id, match_score,
-                        generated_proposal_en, phone_notified, notification_status
+                        organization_name, ong_profile, grant_id, match_score,
+                        generated_proposal_en, generated_proposal_pt,
+                        proposal_status, analysis_json,
+                        phone_notified, notification_status
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s)
-                    RETURNING id, ong_profile, grant_id, match_score,
-                              generated_proposal_en, phone_notified,
-                              notification_status, created_at;
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id, COALESCE(organization_name, '') AS organization_name,
+                              ong_profile, grant_id, match_score,
+                              generated_proposal_en,
+                              COALESCE(generated_proposal_pt, '') AS generated_proposal_pt,
+                              COALESCE(NULLIF(proposal_status, ''), 'draft') AS proposal_status,
+                              COALESCE(NULLIF(analysis_json, ''), '{{}}') AS analysis_json,
+                              phone_notified, notification_status, created_at;
                     """,
                     (
+                        proposal.get("organization_name", ""),
                         proposal["ong_profile"],
                         proposal["grant_id"],
                         proposal["match_score"],
                         proposal["generated_proposal_en"],
+                        proposal.get("generated_proposal_pt", ""),
+                        proposal.get("proposal_status", "draft"),
+                        proposal.get("analysis_json", "{}"),
                         proposal.get("phone_notified", ""),
                         proposal.get("notification_status", "skipped"),
                     ),
@@ -435,16 +619,22 @@ def insert_proposal(proposal: dict[str, Any]) -> dict[str, Any]:
         cur.execute(
             """
             INSERT INTO proposals (
-                ong_profile, grant_id, match_score,
-                generated_proposal_en, phone_notified, notification_status, created_at
+                organization_name, ong_profile, grant_id, match_score,
+                generated_proposal_en, generated_proposal_pt,
+                proposal_status, analysis_json,
+                phone_notified, notification_status, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?);
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """,
             (
+                proposal.get("organization_name", ""),
                 proposal["ong_profile"],
                 proposal["grant_id"],
                 proposal["match_score"],
                 proposal["generated_proposal_en"],
+                proposal.get("generated_proposal_pt", ""),
+                proposal.get("proposal_status", "draft"),
+                proposal.get("analysis_json", "{}"),
                 proposal.get("phone_notified", ""),
                 proposal.get("notification_status", "skipped"),
                 now,
@@ -453,9 +643,13 @@ def insert_proposal(proposal: dict[str, Any]) -> dict[str, Any]:
         new_id = cur.lastrowid
         row = cur.execute(
             """
-            SELECT id, ong_profile, grant_id, match_score,
-                   generated_proposal_en, phone_notified,
-                   notification_status, created_at
+            SELECT id, COALESCE(organization_name, '') AS organization_name,
+                   ong_profile, grant_id, match_score,
+                   generated_proposal_en,
+                   COALESCE(generated_proposal_pt, '') AS generated_proposal_pt,
+                   COALESCE(NULLIF(proposal_status, ''), 'draft') AS proposal_status,
+                   COALESCE(NULLIF(analysis_json, ''), '{}') AS analysis_json,
+                   phone_notified, notification_status, created_at
             FROM proposals WHERE id = ?;
             """,
             (new_id,),
@@ -470,9 +664,14 @@ def list_proposals(limit: int = 20) -> list[dict[str, Any]]:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT p.id, p.ong_profile, p.grant_id, p.match_score,
-                           p.generated_proposal_en, p.phone_notified,
-                           p.notification_status, p.created_at,
+                    SELECT p.id,
+                           COALESCE(p.organization_name, '') AS organization_name,
+                           p.ong_profile, p.grant_id, p.match_score,
+                           p.generated_proposal_en,
+                           COALESCE(p.generated_proposal_pt, '') AS generated_proposal_pt,
+                           COALESCE(NULLIF(p.proposal_status, ''), 'draft') AS proposal_status,
+                           COALESCE(NULLIF(p.analysis_json, ''), '{}') AS analysis_json,
+                           p.phone_notified, p.notification_status, p.created_at,
                            g.title AS grant_title, g.organization AS grant_organization
                     FROM proposals p
                     LEFT JOIN grants g ON g.id = p.grant_id
@@ -487,9 +686,14 @@ def list_proposals(limit: int = 20) -> list[dict[str, Any]]:
     with _sqlite_connection() as conn:
         rows = conn.execute(
             """
-            SELECT p.id, p.ong_profile, p.grant_id, p.match_score,
-                   p.generated_proposal_en, p.phone_notified,
-                   p.notification_status, p.created_at,
+            SELECT p.id,
+                   COALESCE(p.organization_name, '') AS organization_name,
+                   p.ong_profile, p.grant_id, p.match_score,
+                   p.generated_proposal_en,
+                   COALESCE(p.generated_proposal_pt, '') AS generated_proposal_pt,
+                   COALESCE(NULLIF(p.proposal_status, ''), 'draft') AS proposal_status,
+                   COALESCE(NULLIF(p.analysis_json, ''), '{}') AS analysis_json,
+                   p.phone_notified, p.notification_status, p.created_at,
                    g.title AS grant_title, g.organization AS grant_organization
             FROM proposals p
             LEFT JOIN grants g ON g.id = p.grant_id
@@ -499,6 +703,65 @@ def list_proposals(limit: int = 20) -> list[dict[str, Any]]:
             (limit,),
         ).fetchall()
     return [_serialize_row(dict(r)) for r in rows]
+
+
+def update_proposal(proposal_id: int, updates: dict[str, Any]) -> dict[str, Any] | None:
+    """Update a saved proposal's text (EN/PT), organization_name, or proposal_status."""
+    allowed_fields = (
+        "organization_name",
+        "generated_proposal_en",
+        "generated_proposal_pt",
+        "proposal_status",
+    )
+    payload = {k: v for k, v in updates.items() if k in allowed_fields and v is not None}
+    if not payload:
+        return None
+
+    if _is_postgres_configured():
+        set_clauses = ", ".join(f"{col} = %s" for col in payload)
+        values = list(payload.values()) + [proposal_id]
+        with _pg_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    UPDATE proposals
+                    SET {set_clauses}
+                    WHERE id = %s
+                    RETURNING id, COALESCE(organization_name, '') AS organization_name,
+                              ong_profile, grant_id, match_score,
+                              generated_proposal_en,
+                              COALESCE(generated_proposal_pt, '') AS generated_proposal_pt,
+                              COALESCE(NULLIF(proposal_status, ''), 'draft') AS proposal_status,
+                              COALESCE(NULLIF(analysis_json, ''), '{{}}') AS analysis_json,
+                              phone_notified, notification_status, created_at;
+                    """,
+                    tuple(values),
+                )
+                row = cur.fetchone()
+            conn.commit()
+        return _serialize_row(dict(row)) if row else None
+
+    set_clauses = ", ".join(f"{col} = ?" for col in payload)
+    values = list(payload.values()) + [proposal_id]
+    with _sqlite_connection() as conn:
+        cur = conn.cursor()
+        cur.execute(f"UPDATE proposals SET {set_clauses} WHERE id = ?;", tuple(values))
+        if cur.rowcount == 0:
+            return None
+        row = cur.execute(
+            """
+            SELECT id, COALESCE(organization_name, '') AS organization_name,
+                   ong_profile, grant_id, match_score,
+                   generated_proposal_en,
+                   COALESCE(generated_proposal_pt, '') AS generated_proposal_pt,
+                   COALESCE(NULLIF(proposal_status, ''), 'draft') AS proposal_status,
+                   COALESCE(NULLIF(analysis_json, ''), '{}') AS analysis_json,
+                   phone_notified, notification_status, created_at
+            FROM proposals WHERE id = ?;
+            """,
+            (proposal_id,),
+        ).fetchone()
+    return _serialize_row(dict(row)) if row else None
 
 
 def delete_proposal(proposal_id: int) -> bool:
