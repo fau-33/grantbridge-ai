@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from config import settings
 from db import (
     check_db_health,
+    delete_proposal,
     init_db,
     insert_grant,
     insert_proposal,
@@ -66,7 +67,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Accept"],
 )
 
@@ -279,3 +280,19 @@ async def get_proposals(limit: int = 10) -> dict[str, Any]:
         for proposal in proposals
     ]
     return {"count": len(sanitized), "proposals": sanitized}
+
+
+@app.delete("/api/proposals/{proposal_id}")
+async def remove_proposal(request: Request, proposal_id: int) -> dict[str, Any]:
+    """Delete a saved proposal by ID from Neon PostgreSQL / local fallback."""
+    enforce_rate_limit(request, bucket="delete-proposal", max_requests=20, window_seconds=60)
+    try:
+        deleted = delete_proposal(proposal_id)
+    except Exception as exc:
+        logger.exception("Failed to delete proposal %s.", proposal_id)
+        raise HTTPException(status_code=500, detail="Erro ao excluir proposta do banco de dados.") from exc
+
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Proposta não encontrada.")
+
+    return {"deleted": True, "id": proposal_id}

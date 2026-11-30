@@ -104,6 +104,13 @@ export const ProposalsListResponseSchema = z.object({
 
 export type ProposalsListResponse = z.infer<typeof ProposalsListResponseSchema>;
 
+export const DeleteProposalResponseSchema = z.object({
+  deleted: z.boolean(),
+  id: z.number().int(),
+});
+
+export type DeleteProposalResponse = z.infer<typeof DeleteProposalResponseSchema>;
+
 export const HealthResponseSchema = z.object({
   status: z.string(),
   service: z.string(),

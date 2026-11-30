@@ -103,3 +103,22 @@ def test_grants_database_failure_returns_safe_500(client, monkeypatch):
     assert response.status_code == 500
     assert response.json() == {"detail": "Erro ao consultar editais no banco de dados."}
     assert "secret" not in response.text
+
+
+def test_delete_proposal_success(client, monkeypatch):
+    monkeypatch.setattr(main, "delete_proposal", lambda pid: pid == 42)
+
+    response = client.delete("/api/proposals/42")
+
+    assert response.status_code == 200
+    assert response.json() == {"deleted": True, "id": 42}
+
+
+def test_delete_proposal_not_found(client, monkeypatch):
+    monkeypatch.setattr(main, "delete_proposal", lambda _pid: False)
+
+    response = client.delete("/api/proposals/999")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Proposta não encontrada."}
+

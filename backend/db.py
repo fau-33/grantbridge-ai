@@ -441,3 +441,26 @@ def list_proposals(limit: int = 20) -> list[dict[str, Any]]:
             (limit,),
         ).fetchall()
     return [_serialize_row(dict(r)) for r in rows]
+
+
+def delete_proposal(proposal_id: int) -> bool:
+    """Delete a saved proposal by id in Neon PostgreSQL or SQLite fallback.
+
+    Returns True if a row was deleted, or False if the id was not found.
+    """
+    if _is_postgres_configured():
+        with _pg_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM proposals WHERE id = %s RETURNING id;",
+                    (proposal_id,),
+                )
+                deleted = cur.fetchone() is not None
+            conn.commit()
+        return deleted
+
+    with _sqlite_connection() as conn:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM proposals WHERE id = ?;", (proposal_id,))
+        deleted = cur.rowcount > 0
+    return deleted

@@ -25,13 +25,18 @@ import {
   Search,
   Smartphone,
   Sparkles,
+  Trash2,
   Trees,
+  Volume2,
+  VolumeX,
   Waves,
   WifiOff,
+  X,
 } from "lucide-react";
 
 import {
   ApiError,
+  deleteProposal,
   getGrants,
   getHealth,
   getProposals,
@@ -263,6 +268,18 @@ export function GrantBridgeDashboard() {
   // Saved proposals history from GET /api/proposals
   const [proposals, setProposals] = useState<ProposalSummary[]>([]);
   const [proposalsLoading, setProposalsLoading] = useState(true);
+  const [selectedModalProposal, setSelectedModalProposal] =
+    useState<ProposalSummary | null>(null);
+  const [modalLang, setModalLang] = useState<"en" | "pt">("en");
+  const [copiedModalProposal, setCopiedModalProposal] = useState(false);
+  const [deletingProposalId, setDeletingProposalId] = useState<number | null>(
+    null,
+  );
+
+  // Accessibility & Screen-Reader / Text-to-Speech (TTS) state
+  const [srAnnouncement, setSrAnnouncement] = useState("");
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [largeProposalFont, setLargeProposalFont] = useState(false);
 
   // Add Grant modal state
   const [ingestModalOpen, setIngestModalOpen] = useState(false);
@@ -355,6 +372,30 @@ export function GrantBridgeDashboard() {
   useEffect(() => {
     void fetchAllInitialData();
   }, [fetchAllInitialData]);
+
+  // Close Proposal Detail Modal on Escape & stop speech synthesis when unmounting
+  useEffect(() => {
+    if (!selectedModalProposal) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        if (typeof window !== "undefined" && "speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+        }
+        setIsSpeaking(false);
+        setSelectedModalProposal(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedModalProposal]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   // User-facing service indicators backed strictly by real GET /api/health data
   const serviceStatuses: ServiceStatusItem[] = useMemo(() => {
@@ -475,6 +516,9 @@ export function GrantBridgeDashboard() {
       const response = await matchOrganization(parsed.data);
       setMatchResult(response);
       setProposalLang("en");
+      setSrAnnouncement(
+        `Compatibilidade de ${response.match_score} por cento encontrada com o edital ${response.matched_grant.title} da organização ${response.matched_grant.organization}. A proposta técnica está disponível para leitura e audiodescrição.`,
+      );
       void refreshProposalsOnly();
       setPipelineLogs((prev) => [
         ...prev,
@@ -527,12 +571,156 @@ export function GrantBridgeDashboard() {
       created_at: proposal.created_at,
     });
     setProposalLang("en");
-    window.setTimeout(() => {
-      resultRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    }, 80);
+    setModalLang("en");
+    setSelectedModalProposal(proposal);
+    setSrAnnouncement(
+      `Modal de visualização aberto para a proposta do edital ${proposal.grant_title || matchedGrant.title}, com ${proposal.match_score}% de compatibilidade.`,
+    );
+  }
+
+  function buildPortugueseReviewFromProposal(
+    proposal: ProposalSummary,
+    grantTitle: string,
+    grantOrg: string,
+  ): string {
+    if (
+      matchResult &&
+      matchResult.proposal_id === proposal.id &&
+      matchResult.generated_proposal_pt?.trim()
+    ) {
+      return matchResult.generated_proposal_pt.trim();
+    }
+    return `# GUIA DE REVISÃO COMUNITÁRIA EM PORTUGUÊS
+**Edital Selecionado:** ${grantTitle} (${grantOrg})
+**Compatibilidade Calculada:** ${proposal.match_score}%
+**Data de Geração:** ${formatProposalDate(proposal.created_at)}
+
+## Perfil da Organização Brasileira Analisada
+${proposal.ong_profile}
+
+---
+
+## Texto Integral da Proposta Técnica Original (Concept Note)
+${proposal.generated_proposal_en}`;
+  }
+
+  function getModalActiveProposalText(proposal: ProposalSummary): string {
+    const fallbackGrant = grants.find((g) => g.id === proposal.grant_id);
+    const grantTitle =
+      proposal.grant_title ||
+      fallbackGrant?.title ||
+      "Edital Climático Internacional";
+    const grantOrg =
+      proposal.grant_organization ||
+      fallbackGrant?.organization ||
+      "Fundo Internacional";
+
+    if (modalLang === "pt") {
+      return buildPortugueseReviewFromProposal(proposal, grantTitle, grantOrg);
+    }
+    return proposal.generated_proposal_en;
+  }
+
+  async function handleCopyModalProposal(proposal: ProposalSummary) {
+    const activeText = getModalActiveProposalText(proposal);
+    if (!activeText) return;
+    try {
+      await navigator.clipboard.writeText(activeText);
+      setCopiedModalProposal(true);
+      setSrAnnouncement("Texto da proposta copiado para a área de transferência.");
+      window.setTimeout(() => setCopiedModalProposal(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
+
+  function handleDownloadModalProposal(
+    proposal: ProposalSummary,
+    extension: "md" | "txt",
+  ) {
+    const activeText = getModalActiveProposalText(proposal);
+    if (!activeText) return;
+    const title = proposal.grant_title || "proposal";
+    const slug = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+    const langSuffix = modalLang === "pt" ? "PT-BR" : "EN";
+    const mime =
+      extension === "md"
+        ? "text/markdown;charset=utf-8"
+        : "text/plain;charset=utf-8";
+    const blob = new Blob([activeText], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `GrantBridge-Concept-Note-${langSuffix}-${slug || "proposal"}.${extension}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleDeleteProposal(proposalId: number) {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm("Deseja excluir esta proposta do histórico?")
+    ) {
+      return;
+    }
+
+    setDeletingProposalId(proposalId);
+    try {
+      await deleteProposal(proposalId);
+      setProposals((prev) => prev.filter((item) => item.id !== proposalId));
+      if (selectedModalProposal?.id === proposalId) {
+        setSelectedModalProposal(null);
+      }
+      if (matchResult?.proposal_id === proposalId) {
+        setMatchResult(null);
+      }
+      setSrAnnouncement("Proposta excluída do histórico com sucesso.");
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.detail || err.message
+          : "Não foi possível excluir a proposta.";
+      setMatchError(msg);
+      setSrAnnouncement(`Erro ao excluir proposta: ${msg}`);
+    } finally {
+      setDeletingProposalId(null);
+    }
+  }
+
+  function handleToggleSpeech(textToSpeak: string, lang: "en" | "pt") {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setMatchError(
+        "Seu navegador não suporta leitura em voz alta (Web Speech API).",
+      );
+      return;
+    }
+
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+      setSrAnnouncement("Leitura em voz alta interrompida.");
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+    const cleanedText = textToSpeak.replace(/[#*_`>-]/g, " ");
+    const utterance = new SpeechSynthesisUtterance(cleanedText);
+    utterance.lang = lang === "pt" ? "pt-BR" : "en-US";
+    utterance.rate = 1.0;
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    setIsSpeaking(true);
+    setSrAnnouncement(
+      lang === "pt"
+        ? "Iniciando leitura em voz alta em português."
+        : "Iniciando leitura em voz alta em inglês.",
+    );
+    window.speechSynthesis.speak(utterance);
   }
 
   function formatProposalDate(isoDate: string): string {
@@ -653,6 +841,22 @@ export function GrantBridgeDashboard() {
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden flex flex-col bg-[#050B08] text-[#F3F7F4]">
+      {/* Skip-to-content link & ARIA live announcements for screen readers (NVDA / TalkBack / VoiceOver) */}
+      <a
+        href="#conteudo-principal"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-[#20BD80] focus:text-[#050B08] focus:font-display focus:font-bold focus:text-xs focus:shadow-lg"
+      >
+        Pular para o conteúdo principal
+      </a>
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {srAnnouncement}
+      </div>
+
       {/* Sticky Top Header */}
       <header className="sticky top-0 z-30 border-b border-[#1A2F24] bg-[#050B08]/92 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -898,7 +1102,10 @@ export function GrantBridgeDashboard() {
       </section>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-10">
+      <main
+        id="conteudo-principal"
+        className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pb-16 space-y-10"
+      >
         {/* Workspace: Form (5 cols) + Match Result / Guide (7 cols) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 items-start">
           {/* Left Column: NGO Diagnosis & Match Form */}
@@ -1161,6 +1368,51 @@ export function GrantBridgeDashboard() {
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
+                            onClick={() =>
+                              handleToggleSpeech(
+                                getActiveProposalText(),
+                                proposalLang,
+                              )
+                            }
+                            aria-pressed={isSpeaking}
+                            title="Ouvir proposta em voz alta (Acessibilidade)"
+                            className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 text-xs font-display font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap border ${
+                              isSpeaking
+                                ? "bg-[#E7BD71] text-[#050B08] border-[#E7BD71]"
+                                : "bg-[#050B08] hover:bg-[#1A2F24]/60 text-[#57DCA0] border-[#1A2F24] hover:border-[#20BD80]/50"
+                            }`}
+                          >
+                            {isSpeaking ? (
+                              <>
+                                <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                                <span>Parar Áudio</span>
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>Ouvir Proposta</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLargeProposalFont((prev) => !prev)
+                            }
+                            aria-pressed={largeProposalFont}
+                            title="Alternar fonte ampliada para baixa visão"
+                            className={`min-h-[38px] inline-flex items-center justify-center text-xs font-mono px-2.5 py-1.5 rounded-lg transition cursor-pointer border ${
+                              largeProposalFont
+                                ? "bg-[#20BD80]/20 text-[#57DCA0] border-[#20BD80]/50 font-bold"
+                                : "bg-[#050B08] hover:bg-[#1A2F24]/60 text-[#8EA396] border-[#1A2F24]"
+                            }`}
+                          >
+                            <span>A+</span>
+                          </button>
+
+                          <button
+                            type="button"
                             onClick={() => void handleCopyProposal()}
                             className="flex-1 sm:flex-none min-h-[38px] inline-flex items-center justify-center gap-1.5 text-xs font-display font-bold bg-[#20BD80] hover:bg-[#29D18F] text-[#050B08] px-3 py-1.5 rounded-lg transition cursor-pointer whitespace-nowrap"
                           >
@@ -1232,7 +1484,13 @@ export function GrantBridgeDashboard() {
                         </button>
                       </div>
 
-                      <pre className="gb-scroll w-full max-w-full max-h-[430px] overflow-y-auto overflow-x-hidden rounded-2xl bg-[#050B08] border border-[#1A2F24] p-4 sm:p-5 text-xs sm:text-[13px] text-[#F3F7F4]/95 whitespace-pre-wrap break-words font-mono leading-relaxed">
+                      <pre
+                        className={`gb-scroll w-full max-w-full max-h-[430px] overflow-y-auto overflow-x-hidden rounded-2xl bg-[#050B08] border border-[#1A2F24] p-4 sm:p-5 ${
+                          largeProposalFont
+                            ? "text-sm sm:text-base leading-loose"
+                            : "text-xs sm:text-[13px] leading-relaxed"
+                        } text-[#F3F7F4]/95 whitespace-pre-wrap break-words font-mono`}
+                      >
                         {proposalLang === "pt"
                           ? matchResult.generated_proposal_pt?.trim() ||
                             "Tradução para revisão comunitária indisponível para esta proposta. Exibindo versão original em inglês:\n\n" +
@@ -1575,14 +1833,31 @@ export function GrantBridgeDashboard() {
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleLoadSavedProposal(proposal)}
-                        className="w-full min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#050B08] hover:bg-[#20BD80]/15 text-[#57DCA0] border border-[#1A2F24] hover:border-[#20BD80]/55 px-3 py-1.5 text-xs font-display font-semibold transition cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5 shrink-0" />
-                        <span>Visualizar Proposta</span>
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleLoadSavedProposal(proposal)}
+                          className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#050B08] hover:bg-[#20BD80]/15 text-[#57DCA0] border border-[#1A2F24] hover:border-[#20BD80]/55 px-3 py-1.5 text-xs font-display font-semibold transition cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5 shrink-0" />
+                          <span>Visualizar Proposta</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteProposal(proposal.id)}
+                          disabled={deletingProposalId === proposal.id}
+                          title="Excluir proposta do histórico"
+                          aria-label={`Excluir proposta do edital ${grantTitle}`}
+                          className="min-h-[36px] w-9 inline-flex items-center justify-center rounded-xl bg-[#050B08] hover:bg-red-950/50 text-[#8EA396] hover:text-red-300 border border-[#1A2F24] hover:border-red-500/45 transition cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          {deletingProposalId === proposal.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-red-300" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </article>
                 );
@@ -1629,6 +1904,308 @@ export function GrantBridgeDashboard() {
           void refreshGrantsOnly();
         }}
       />
+
+      {/* Saved Proposal Detail Modal */}
+      {selectedModalProposal &&
+        (() => {
+          const fallbackGrant = grants.find(
+            (g) => g.id === selectedModalProposal.grant_id,
+          );
+          const modalGrantTitle =
+            selectedModalProposal.grant_title ||
+            fallbackGrant?.title ||
+            "Edital Climático Internacional";
+          const modalGrantOrg =
+            selectedModalProposal.grant_organization ||
+            fallbackGrant?.organization ||
+            "Fundo Internacional";
+          const activeModalText = getModalActiveProposalText(
+            selectedModalProposal,
+          );
+
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="proposal-modal-title"
+              onClick={() => {
+                if (
+                  typeof window !== "undefined" &&
+                  "speechSynthesis" in window
+                ) {
+                  window.speechSynthesis.cancel();
+                }
+                setIsSpeaking(false);
+                setSelectedModalProposal(null);
+              }}
+              className="fixed inset-0 z-50 bg-[#050B08]/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-4xl rounded-3xl bg-[#0B1611] border border-[#20BD80]/45 shadow-[0_24px_80px_-20px_rgba(0,0,0,0.9)] p-4 sm:p-6 lg:p-7 max-h-[92vh] flex flex-col justify-between gap-4 overflow-hidden"
+              >
+                {/* Modal Header */}
+                <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#1A2F24]">
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-[#57DCA0]">
+                        {modalGrantOrg}
+                      </span>
+                      <span className="font-mono text-[11px] font-semibold bg-[#20BD80]/20 text-[#57DCA0] border border-[#20BD80]/45 px-2.5 py-0.5 rounded-full">
+                        ★ {selectedModalProposal.match_score}% Match
+                      </span>
+                      <span className="font-mono text-[11px] text-[#8EA396]">
+                        {formatProposalDate(selectedModalProposal.created_at)}
+                      </span>
+                      {selectedModalProposal.phone_notified && (
+                        <span className="font-mono text-[11px] text-[#E7BD71]">
+                          • Tel: {selectedModalProposal.phone_notified}
+                        </span>
+                      )}
+                    </div>
+                    <h2
+                      id="proposal-modal-title"
+                      className="font-display text-lg sm:text-xl font-bold text-[#F3F7F4] leading-snug break-words"
+                    >
+                      {modalGrantTitle}
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        typeof window !== "undefined" &&
+                        "speechSynthesis" in window
+                      ) {
+                        window.speechSynthesis.cancel();
+                      }
+                      setIsSpeaking(false);
+                      setSelectedModalProposal(null);
+                    }}
+                    aria-label="Fechar modal da proposta"
+                    className="w-9 h-9 rounded-xl bg-[#050B08] border border-[#1A2F24] hover:border-[#20BD80]/50 text-[#8EA396] hover:text-[#F3F7F4] inline-flex items-center justify-center transition cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Modal Scrollable Body */}
+                <div className="gb-scroll overflow-y-auto space-y-4 pr-1">
+                  {/* Organization Profile & Match Reasoning Summary */}
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div className="sm:col-span-7 rounded-2xl bg-[#050B08] border border-[#1A2F24] p-3.5 space-y-1">
+                      <div className="font-mono text-[10px] uppercase tracking-wider text-[#57DCA0]">
+                        Perfil Completo da Organização Analisada
+                      </div>
+                      <p className="text-xs text-[#F3F7F4]/90 leading-relaxed break-words">
+                        {selectedModalProposal.ong_profile}
+                      </p>
+                    </div>
+
+                    <div className="sm:col-span-5 rounded-2xl bg-[#050B08] border border-[#1A2F24] p-3.5 space-y-1">
+                      <div className="font-mono text-[10px] uppercase tracking-wider text-[#E7BD71]">
+                        Resumo do Motivo do Match
+                      </div>
+                      <p className="text-xs text-[#8EA396] leading-relaxed break-words">
+                        Compatibilidade de{" "}
+                        <strong className="text-[#57DCA0]">
+                          {selectedModalProposal.match_score}%
+                        </strong>{" "}
+                        identificada entre os objetivos socioambientais da
+                        iniciativa brasileira e as linhas prioritárias do edital{" "}
+                        <strong className="text-[#F3F7F4]">
+                          {modalGrantTitle}
+                        </strong>{" "}
+                        ({modalGrantOrg}).
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Toolbar: Speech / Font Size / Copy / .MD / .TXT */}
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                    <div className="flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-[#57DCA0] shrink-0" />
+                      <span className="font-display font-semibold text-xs sm:text-sm text-[#F3F7F4]">
+                        Proposta Técnica Completa
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleToggleSpeech(activeModalText, modalLang)
+                        }
+                        aria-pressed={isSpeaking}
+                        className={`min-h-[36px] inline-flex items-center justify-center gap-1.5 text-xs font-display font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer border ${
+                          isSpeaking
+                            ? "bg-[#E7BD71] text-[#050B08] border-[#E7BD71]"
+                            : "bg-[#050B08] hover:bg-[#1A2F24]/60 text-[#57DCA0] border-[#1A2F24]"
+                        }`}
+                      >
+                        {isSpeaking ? (
+                          <>
+                            <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                            <span>Parar Áudio</span>
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>Ouvir Proposta</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setLargeProposalFont((prev) => !prev)}
+                        aria-pressed={largeProposalFont}
+                        title="Alternar fonte ampliada para baixa visão"
+                        className={`min-h-[36px] inline-flex items-center justify-center text-xs font-mono px-2.5 py-1.5 rounded-lg transition cursor-pointer border ${
+                          largeProposalFont
+                            ? "bg-[#20BD80]/20 text-[#57DCA0] border-[#20BD80]/50 font-bold"
+                            : "bg-[#050B08] hover:bg-[#1A2F24]/60 text-[#8EA396] border-[#1A2F24]"
+                        }`}
+                      >
+                        <span>A+</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyModalProposal(selectedModalProposal)
+                        }
+                        className="min-h-[36px] inline-flex items-center justify-center gap-1.5 text-xs font-display font-bold bg-[#20BD80] hover:bg-[#29D18F] text-[#050B08] px-3 py-1.5 rounded-lg transition cursor-pointer"
+                      >
+                        {copiedModalProposal ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 shrink-0" />
+                            <span>Copiado!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5 shrink-0" />
+                            <span>Copiar Texto</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDownloadModalProposal(
+                            selectedModalProposal,
+                            "md",
+                          )
+                        }
+                        className="min-h-[36px] inline-flex items-center justify-center gap-1.5 text-xs font-mono bg-[#050B08] hover:bg-[#1A2F24]/60 text-[#F3F7F4] border border-[#1A2F24] px-3 py-1.5 rounded-lg transition cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[#57DCA0] shrink-0" />
+                        <span>.MD</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDownloadModalProposal(
+                            selectedModalProposal,
+                            "txt",
+                          )
+                        }
+                        className="min-h-[36px] inline-flex items-center justify-center gap-1.5 text-xs font-mono bg-[#050B08] hover:bg-[#1A2F24]/60 text-[#F3F7F4] border border-[#1A2F24] px-3 py-1.5 rounded-lg transition cursor-pointer"
+                      >
+                        <FileDown className="w-3.5 h-3.5 text-[#57DCA0] shrink-0" />
+                        <span>.TXT</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Modal Language Tabs */}
+                  <div
+                    role="tablist"
+                    aria-label="Idioma da Proposta no Modal"
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#050B08] border border-[#1A2F24]"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={modalLang === "en"}
+                      onClick={() => setModalLang("en")}
+                      className={`min-h-[38px] px-3 py-2 rounded-xl text-xs font-display font-semibold transition cursor-pointer ${
+                        modalLang === "en"
+                          ? "bg-[#20BD80] text-[#050B08]"
+                          : "text-[#8EA396] hover:text-[#F3F7F4] hover:bg-[#0B1611]"
+                      }`}
+                    >
+                      Inglês (Para Envio ao Fundo)
+                    </button>
+
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={modalLang === "pt"}
+                      onClick={() => setModalLang("pt")}
+                      className={`min-h-[38px] px-3 py-2 rounded-xl text-xs font-display font-semibold transition cursor-pointer ${
+                        modalLang === "pt"
+                          ? "bg-[#20BD80] text-[#050B08]"
+                          : "text-[#8EA396] hover:text-[#F3F7F4] hover:bg-[#0B1611]"
+                      }`}
+                    >
+                      Português (Revisão Comunitária)
+                    </button>
+                  </div>
+
+                  <pre
+                    className={`gb-scroll w-full max-h-[340px] overflow-y-auto rounded-2xl bg-[#050B08] border border-[#1A2F24] p-4 ${
+                      largeProposalFont
+                        ? "text-sm sm:text-base leading-loose"
+                        : "text-xs sm:text-[13px] leading-relaxed"
+                    } text-[#F3F7F4]/95 whitespace-pre-wrap break-words font-mono`}
+                  >
+                    {activeModalText}
+                  </pre>
+                </div>
+
+                {/* Modal Footer with Delete & Close */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#1A2F24]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleDeleteProposal(selectedModalProposal.id)
+                    }
+                    disabled={deletingProposalId === selectedModalProposal.id}
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-950/35 hover:bg-red-950/60 text-red-300 border border-red-500/35 text-xs font-display font-semibold transition cursor-pointer disabled:opacity-50"
+                  >
+                    {deletingProposalId === selectedModalProposal.id ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-3.5 h-3.5" />
+                    )}
+                    <span>Excluir Proposta</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        typeof window !== "undefined" &&
+                        "speechSynthesis" in window
+                      ) {
+                        window.speechSynthesis.cancel();
+                      }
+                      setIsSpeaking(false);
+                      setSelectedModalProposal(null);
+                    }}
+                    className="min-h-[40px] inline-flex items-center justify-center px-5 py-2 rounded-xl bg-[#050B08] hover:bg-[#1A2F24] text-[#F3F7F4] border border-[#1A2F24] text-xs font-display font-semibold transition cursor-pointer"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
     </div>
   );
 }
