@@ -1077,7 +1077,7 @@ async def send_nvoip_alert(
         return {
             "status": "not_configured",
             "phone": normalized_phone,
-            "detail": "Provedor Nvoip não configurado neste ambiente (NVOIP_API_KEY ausente); nenhuma mensagem foi enviada.",
+            "detail": "Serviço externo de mensagens não configurado neste ambiente; nenhuma notificação foi enviada.",
         }
 
     message_text = (
@@ -1096,6 +1096,11 @@ async def send_nvoip_alert(
         "message": message_text,
     }
 
+    friendly_failure_detail = (
+        "A proposta foi gerada e salva com sucesso, mas a operadora externa de mensagens "
+        "não pôde concluir o envio para este número no momento."
+    )
+
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.post(
@@ -1108,7 +1113,7 @@ async def send_nvoip_alert(
             return {
                 "status": "sent",
                 "phone": normalized_phone,
-                "detail": "SMS enviado com sucesso pelo provedor Nvoip API v3.",
+                "detail": "Notificação enviada com sucesso por SMS / WhatsApp.",
             }
 
         body_lower = (resp.text or "").lower()
@@ -1118,30 +1123,24 @@ async def send_nvoip_alert(
             return {
                 "status": "provider_no_balance_or_permission",
                 "phone": normalized_phone,
-                "detail": (
-                    f"Provedor Nvoip v3 autenticado retornou HTTP {resp.status_code} (conta sem saldo ativo "
-                    "ou permissão de disparo SMS). Nenhuma mensagem foi enviada."
-                ),
+                "detail": friendly_failure_detail,
             }
 
         return {
             "status": f"provider_http_{resp.status_code}",
             "phone": normalized_phone,
-            "detail": (
-                f"Provedor Nvoip API v3 retornou HTTP {resp.status_code}; "
-                "o envio de SMS não pôde ser concluído."
-            ),
+            "detail": friendly_failure_detail,
         }
     except httpx.TimeoutException:
         return {
             "status": "provider_timeout",
             "phone": normalized_phone,
-            "detail": "Tempo limite excedido ao contatar o provedor Nvoip API v3; SMS não enviado.",
+            "detail": friendly_failure_detail,
         }
     except httpx.HTTPError:
-        logger.exception("Network error calling Nvoip API v3.")
+        logger.exception("Network error calling external SMS provider.")
         return {
             "status": "provider_network_error",
             "phone": normalized_phone,
-            "detail": "Erro de conexão com o provedor Nvoip API v3; SMS não enviado.",
+            "detail": friendly_failure_detail,
         }
